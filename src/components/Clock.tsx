@@ -6,13 +6,6 @@ interface WeatherInfo {
   sunrise: string;
 }
 
-function getGreeting(hour: number): string {
-  if (hour >= 4 && hour < 11) return 'Selamat Pagi';
-  if (hour >= 11 && hour < 15) return 'Selamat Siang';
-  if (hour >= 15 && hour < 18) return 'Selamat Sore';
-  return 'Selamat Malam';
-}
-
 function msUntilNextMinute(from: Date): number {
   const next = new Date(from.getTime());
   next.setSeconds(0, 0);
@@ -32,7 +25,6 @@ function formatClockParts(d: Date) {
       day: 'numeric',
       month: 'long',
     }),
-    greeting: getGreeting(d.getHours()),
   };
 }
 
@@ -59,26 +51,20 @@ export const HomeClockBlock = memo(function HomeClockBlock({
 }: {
   weather: WeatherInfo;
 }) {
-  const { timeStr, dateStr, greeting } = useMinuteClock();
+  const { timeStr } = useMinuteClock();
 
   return (
     <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 flex flex-col justify-center">
-      <div className="inline-flex items-center gap-2.5 text-sm font-medium tracking-wide text-white/70">
-        <span>{greeting}</span>
-        <span className="text-white/30">•</span>
-        <span className="capitalize">{dateStr}</span>
-      </div>
-
-      <div className="tabular-clock text-[6.5rem] leading-[0.95] font-semibold tracking-[-0.04em] text-white mt-2.5">
+      <div className="tabular-clock text-[6.75rem] leading-[0.94] font-semibold tracking-[-0.04em] text-white">
         {timeStr}
       </div>
 
-      <div className="mt-4 flex items-center gap-3 text-base text-white/75 font-normal">
-        <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/12 px-3.5 py-1 text-sm text-white/90">
+      <div className="mt-4 flex items-center gap-3 text-sm text-white/75">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/14 px-3.5 py-1 text-white/90">
           <span className="tabular-clock font-medium">{weather.temp}°</span>
           <span>{weather.label}</span>
         </span>
-        <span className="text-sm text-white/60">Garut</span>
+        <span className="text-white/60">Garut</span>
       </div>
     </main>
   );
@@ -95,12 +81,12 @@ export const LockClockScreen = memo(function LockClockScreen({
   wallpaperName?: string;
   onDismiss: () => void;
 }) {
-  const { timeStr, dateStr, greeting } = useMinuteClock();
+  const { timeStr, dateStr } = useMinuteClock();
 
   return (
     <div
       onClick={onDismiss}
-      className="relative h-screen w-screen overflow-hidden bg-[#06090f] flex flex-col items-center justify-between py-12 px-14 select-none"
+      className="relative h-screen w-screen overflow-hidden bg-[#05080f] flex flex-col items-center justify-between py-12 px-16 select-none"
     >
       {wallpaperSrc && (
         <img
@@ -109,15 +95,14 @@ export const LockClockScreen = memo(function LockClockScreen({
           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/15 to-black/55 pointer-events-none" />
+      <div className="absolute inset-0 tv-vignette pointer-events-none" />
 
       <div className="text-center z-10">
-        <p className="text-lg font-medium text-white/80 tracking-wide">{greeting}</p>
-        <p className="text-2xl font-semibold text-white mt-0.5 capitalize">{dateStr}</p>
+        <p className="text-2xl font-semibold text-white capitalize">{dateStr}</p>
       </div>
 
       <div className="relative w-full flex-1 flex flex-col items-center justify-center z-10">
-        <div className="tabular-clock text-[9rem] leading-none font-semibold tracking-[-0.04em] text-white/95">
+        <div className="tabular-clock text-[9.25rem] leading-none font-semibold tracking-[-0.04em] text-white/95">
           {timeStr}
         </div>
 

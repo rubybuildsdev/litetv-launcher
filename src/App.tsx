@@ -29,7 +29,7 @@ interface DockEntry {
 type Zone = 'top' | 'content';
 type TabId = 'beranda' | 'aplikasi';
 type TopNavId = 'beranda' | 'aplikasi' | 'input' | 'wifi' | 'settings';
-type SettingsSection = 'homeWp' | 'lockWp' | 'favorites' | 'system';
+type SettingsSection = 'homeWp' | 'lockWp' | 'system';
 
 const FAVORITES_STORAGE_KEY = 'tv_favorite_dock_pkgs_v2';
 const DEFAULT_FAVORITE_KEYS = [
@@ -61,18 +61,18 @@ const PREVIEW_FALLBACK_APPS: InstalledApp[] = [
   { name: 'Play Store', packageName: 'com.android.vending', icon: '' },
 ];
 
-const WP_COLS = 3;
-const FAV_COLS = 3;
+const WP_COLS = 4;
+const PICKER_COLS = 4;
 const APP_GRID_COLS = 5;
 
 function pickAccent(pkg: string): string {
   const k = pkg.toLowerCase();
-  if (k === '__live_tv__') return 'from-[#2563eb]/85 to-[#1d4ed8]/85';
-  if (k.includes('youtube')) return 'from-[#dc2626]/85 to-[#991b1b]/85';
-  if (k.includes('bstar') || k.includes('bili')) return 'from-[#0284c7]/85 to-[#0369a1]/85';
-  if (k.includes('vlc')) return 'from-[#ea580c]/85 to-[#9a3412]/85';
-  if (k.includes('vending')) return 'from-[#059669]/85 to-[#065f46]/85';
-  return 'from-[#334155]/85 to-[#1e293b]/85';
+  if (k === '__live_tv__') return 'from-[#2563eb]/80 to-[#1e40af]/80';
+  if (k.includes('youtube')) return 'from-[#dc2626]/80 to-[#991b1b]/80';
+  if (k.includes('bstar') || k.includes('bili')) return 'from-[#0284c7]/80 to-[#075985]/80';
+  if (k.includes('vlc')) return 'from-[#ea580c]/80 to-[#9a3412]/80';
+  if (k.includes('vending')) return 'from-[#059669]/80 to-[#065f46]/80';
+  return 'from-[#334155]/80 to-[#1e293b]/80';
 }
 
 function weatherCodeToLabel(code: number): string {
@@ -149,15 +149,20 @@ export default function App() {
     () => localStorage.getItem('tv_lock_wp_vec') || LOCK_WALLPAPERS[0]?.id || ''
   );
 
+  // Modal khusus tambah/hapus aplikasi favorit saat klik tombol "+" di Dock
+  const [showFavPicker, setShowFavPicker] = useState(false);
+  const [pickerIdx, setPickerIdx] = useState(0);
+
+  // Panel Setelan (hanya Wallpaper Beranda, Wallpaper Lockscreen & Sistem TV)
   const [showSettings, setShowSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('homeWp');
   const [settingsIdx, setSettingsIdx] = useState(0);
 
   const dockItemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const appCardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const pickerItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const homeWpRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const lockWpRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const favAppRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const systemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const activeHomeWp = useMemo(
@@ -206,9 +211,9 @@ export default function App() {
   };
 
   const openFavoritePicker = () => {
-    setSettingsSection('favorites');
-    setSettingsIdx(0);
-    setShowSettings(true);
+    setShowSettings(false);
+    setPickerIdx(0);
+    setShowFavPicker(true);
   };
 
   const dockItems = useMemo<DockEntry[]>(() => {
@@ -217,7 +222,7 @@ export default function App() {
       name: 'Live TV',
       packageName: '__LIVE_TV__',
       icon: '',
-      accent: 'from-[#2563eb]/85 to-[#1d4ed8]/85',
+      accent: 'from-[#2563eb]/80 to-[#1e40af]/80',
       shortLabel: 'TV',
       isLiveTv: true,
     };
@@ -254,13 +259,13 @@ export default function App() {
   }, [dockIdx, dockItems.length]);
 
   useEffect(() => {
-    if (activeTab === 'beranda' && zone === 'content' && !showSettings) {
+    if (activeTab === 'beranda' && zone === 'content' && !showSettings && !showFavPicker) {
       const el = dockItemRefs.current[dockIdx];
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       }
     }
-  }, [activeTab, zone, dockIdx, showSettings, dockItems.length]);
+  }, [activeTab, zone, dockIdx, showSettings, showFavPicker, dockItems.length]);
 
   const selectHomeWp = (id: string) => {
     setHomeWpId(id);
@@ -308,7 +313,7 @@ export default function App() {
     const resetIdle = () => {
       clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
-        if (!showSettings) setIsIdle(true);
+        if (!showSettings && !showFavPicker) setIsIdle(true);
       }, 3 * 60 * 1000);
     };
     resetIdle();
@@ -317,12 +322,14 @@ export default function App() {
       clearTimeout(idleTimer);
       window.removeEventListener('keydown', resetIdle);
     };
-  }, [showSettings]);
+  }, [showSettings, showFavPicker]);
 
   useEffect(() => {
     const onNativeBack = () => {
       if (isIdle) {
         setIsIdle(false);
+      } else if (showFavPicker) {
+        setShowFavPicker(false);
       } else if (showSettings) {
         setShowSettings(false);
       } else if (activeTab === 'aplikasi') {
@@ -335,16 +342,24 @@ export default function App() {
     };
     window.addEventListener('tvBackPressed', onNativeBack);
     return () => window.removeEventListener('tvBackPressed', onNativeBack);
-  }, [isIdle, showSettings, activeTab, zone]);
+  }, [isIdle, showFavPicker, showSettings, activeTab, zone]);
 
   useEffect(() => {
-    if (activeTab === 'aplikasi' && zone === 'content' && !showSettings) {
+    if (activeTab === 'aplikasi' && zone === 'content' && !showSettings && !showFavPicker) {
       const el = appCardRefs.current[appGridIdx];
       if (el) {
         el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       }
     }
-  }, [activeTab, zone, appGridIdx, showSettings]);
+  }, [activeTab, zone, appGridIdx, showSettings, showFavPicker]);
+
+  useEffect(() => {
+    if (!showFavPicker) return;
+    const el = pickerItemRefs.current[pickerIdx];
+    if (el) {
+      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [showFavPicker, pickerIdx]);
 
   useEffect(() => {
     if (!showSettings) return;
@@ -353,8 +368,6 @@ export default function App() {
       targetEl = homeWpRefs.current[settingsIdx] ?? null;
     } else if (settingsSection === 'lockWp') {
       targetEl = lockWpRefs.current[settingsIdx] ?? null;
-    } else if (settingsSection === 'favorites') {
-      targetEl = favAppRefs.current[settingsIdx] ?? null;
     } else if (settingsSection === 'system') {
       targetEl = systemRefs.current[settingsIdx] ?? null;
     }
@@ -377,6 +390,33 @@ export default function App() {
         return;
       }
 
+      if (showFavPicker) {
+        if (isBack) {
+          e.preventDefault();
+          setShowFavPicker(false);
+          return;
+        }
+        const total = allAppsList.length;
+        if (key === 'ArrowRight') {
+          e.preventDefault();
+          setPickerIdx((prev) => Math.min(prev + 1, total - 1));
+        } else if (key === 'ArrowLeft') {
+          e.preventDefault();
+          setPickerIdx((prev) => Math.max(prev - 1, 0));
+        } else if (key === 'ArrowDown') {
+          e.preventDefault();
+          setPickerIdx((prev) => Math.min(prev + PICKER_COLS, total - 1));
+        } else if (key === 'ArrowUp') {
+          e.preventDefault();
+          setPickerIdx((prev) => Math.max(prev - PICKER_COLS, 0));
+        } else if (isOk) {
+          e.preventDefault();
+          const target = allAppsList[pickerIdx];
+          if (target) toggleFavoritePkg(target.packageName);
+        }
+        return;
+      }
+
       if (showSettings) {
         if (isBack) {
           e.preventDefault();
@@ -387,19 +427,6 @@ export default function App() {
         const goNextSectionFromHome = () => {
           if (LOCK_WALLPAPERS.length > 0) {
             setSettingsSection('lockWp');
-            setSettingsIdx(0);
-          } else if (allAppsList.length > 0) {
-            setSettingsSection('favorites');
-            setSettingsIdx(0);
-          } else {
-            setSettingsSection('system');
-            setSettingsIdx(0);
-          }
-        };
-
-        const goNextSectionFromLock = () => {
-          if (allAppsList.length > 0) {
-            setSettingsSection('favorites');
             setSettingsIdx(0);
           } else {
             setSettingsSection('system');
@@ -414,21 +441,8 @@ export default function App() {
           }
         };
 
-        const goPrevSectionFromFavorites = () => {
-          if (LOCK_WALLPAPERS.length > 0) {
-            setSettingsSection('lockWp');
-            setSettingsIdx(0);
-          } else if (HOME_WALLPAPERS.length > 0) {
-            setSettingsSection('homeWp');
-            setSettingsIdx(0);
-          }
-        };
-
         const goPrevSectionFromSystem = () => {
-          if (allAppsList.length > 0) {
-            setSettingsSection('favorites');
-            setSettingsIdx(0);
-          } else if (LOCK_WALLPAPERS.length > 0) {
+          if (LOCK_WALLPAPERS.length > 0) {
             setSettingsSection('lockWp');
             setSettingsIdx(0);
           } else if (HOME_WALLPAPERS.length > 0) {
@@ -449,12 +463,6 @@ export default function App() {
             if (settingsIdx + WP_COLS < LOCK_WALLPAPERS.length) {
               setSettingsIdx(settingsIdx + WP_COLS);
             } else {
-              goNextSectionFromLock();
-            }
-          } else if (settingsSection === 'favorites') {
-            if (settingsIdx + FAV_COLS < allAppsList.length) {
-              setSettingsIdx(settingsIdx + FAV_COLS);
-            } else {
               setSettingsSection('system');
               setSettingsIdx(0);
             }
@@ -468,12 +476,6 @@ export default function App() {
               setSettingsIdx((prev) => prev - 1);
             } else {
               goPrevSectionFromSystem();
-            }
-          } else if (settingsSection === 'favorites') {
-            if (settingsIdx >= FAV_COLS) {
-              setSettingsIdx(settingsIdx - FAV_COLS);
-            } else {
-              goPrevSectionFromFavorites();
             }
           } else if (settingsSection === 'lockWp') {
             if (settingsIdx >= WP_COLS) {
@@ -490,16 +492,10 @@ export default function App() {
             setSettingsIdx((prev) => Math.min(prev + 1, HOME_WALLPAPERS.length - 1));
           } else if (settingsSection === 'lockWp') {
             setSettingsIdx((prev) => Math.min(prev + 1, LOCK_WALLPAPERS.length - 1));
-          } else if (settingsSection === 'favorites') {
-            setSettingsIdx((prev) => Math.min(prev + 1, allAppsList.length - 1));
           }
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
-          if (
-            settingsSection === 'homeWp' ||
-            settingsSection === 'lockWp' ||
-            settingsSection === 'favorites'
-          ) {
+          if (settingsSection === 'homeWp' || settingsSection === 'lockWp') {
             setSettingsIdx((prev) => Math.max(prev - 1, 0));
           }
         } else if (isOk) {
@@ -508,8 +504,6 @@ export default function App() {
             selectHomeWp(HOME_WALLPAPERS[settingsIdx].id);
           } else if (settingsSection === 'lockWp' && LOCK_WALLPAPERS[settingsIdx]) {
             selectLockWp(LOCK_WALLPAPERS[settingsIdx].id);
-          } else if (settingsSection === 'favorites' && allAppsList[settingsIdx]) {
-            toggleFavoritePkg(allAppsList[settingsIdx].packageName);
           } else if (settingsSection === 'system') {
             const act = SYSTEM_ACTIONS[settingsIdx].id;
             if (act === 'screensaver') {
@@ -621,6 +615,8 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     isIdle,
+    showFavPicker,
+    pickerIdx,
     showSettings,
     settingsSection,
     settingsIdx,
@@ -646,7 +642,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#06090f] text-slate-50 px-16 py-12 flex flex-col justify-between select-none">
+    <div className="relative h-screen w-screen overflow-hidden bg-[#05080f] text-slate-50 px-16 py-12 flex flex-col justify-between select-none">
       {activeHomeWp && (
         <img
           src={activeHomeWp.src}
@@ -654,48 +650,41 @@ export default function App() {
           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
         />
       )}
-      {/* Scrim halus agar teks dan tile tetap kontras di atas wallpaper vektor apa pun */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/60 pointer-events-none" />
+      {/* Vignet layar TV agar tepi wallpaper lembut dan fokus tengah lebih hidup */}
+      <div className="absolute inset-0 tv-vignette pointer-events-none" />
 
-      {/* Header Editorial Minimalis */}
       <header className="relative z-10 w-full max-w-6xl mx-auto flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-8">
-          <span className="text-xs font-semibold tracking-[0.18em] uppercase text-white/60">
-            TV Keluarga
-          </span>
-
-          <nav aria-label="Navigasi Utama" className="flex items-center gap-1.5">
-            {TOP_NAV.slice(0, 2).map((item, idx) => {
-              const isFocused = !showSettings && zone === 'top' && topIdx === idx;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setTopIdx(idx);
-                    setActiveTab(item.id as TabId);
-                    setZone('top');
-                  }}
-                  className={`tvos-nav-interactive rounded-full px-4 py-1.5 text-sm font-medium transition-transform duration-150 ${
-                    isFocused
-                      ? 'tvos-focus-pill'
-                      : isActive
-                        ? 'tvos-glass-pill-active text-white'
-                        : 'text-white/70 hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+        <nav aria-label="Navigasi Utama" className="flex items-center gap-1.5">
+          {TOP_NAV.slice(0, 2).map((item, idx) => {
+            const isFocused = !showSettings && !showFavPicker && zone === 'top' && topIdx === idx;
+            const isActive = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTopIdx(idx);
+                  setActiveTab(item.id as TabId);
+                  setZone('top');
+                }}
+                className={`tvos-nav-interactive rounded-full px-4 py-1.5 text-sm font-medium transition-transform duration-150 ${
+                  isFocused
+                    ? 'tvos-focus-pill'
+                    : isActive
+                      ? 'tvos-glass-pill-active text-white'
+                      : 'text-white/70 hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
 
         <div className="flex items-center gap-2.5">
           {TOP_NAV.slice(2).map((item, i) => {
             const idx = i + 2;
-            const isFocused = !showSettings && zone === 'top' && topIdx === idx;
+            const isFocused = !showSettings && !showFavPicker && zone === 'top' && topIdx === idx;
             return (
               <button
                 key={item.id}
@@ -704,6 +693,7 @@ export default function App() {
                 title={item.label}
                 onClick={() => {
                   if (item.id === 'settings') {
+                    setShowFavPicker(false);
                     setSettingsSection(HOME_WALLPAPERS.length > 0 ? 'homeWp' : 'system');
                     setSettingsIdx(0);
                     setShowSettings(true);
@@ -726,11 +716,10 @@ export default function App() {
         <>
           <HomeClockBlock weather={weather} />
 
-          {/* Floating Dock lanskap (gambar saja, label muncul saat fokus/hover, + di ujung, geser samping) */}
           <footer className="relative z-10 w-full max-w-6xl mx-auto tvos-dock-tray rounded-[28px] px-4 py-3">
             <div className="flex items-center gap-4 overflow-x-auto no-scrollbar px-2.5 py-2">
               {dockItems.map((item, idx) => {
-                const isFocused = !showSettings && zone === 'content' && dockIdx === idx;
+                const isFocused = !showSettings && !showFavPicker && zone === 'content' && dockIdx === idx;
                 const isHovered = hoveredDockIdx === idx;
                 const showLabel = isFocused || isHovered;
                 const canUnpin = !item.isLiveTv && !item.isAddBtn;
@@ -782,7 +771,7 @@ export default function App() {
                           ev.stopPropagation();
                           toggleFavoritePkg(item.packageName);
                         }}
-                        className="absolute -top-2 -right-2 z-30 w-6 h-6 rounded-full bg-[#090d16] border border-white/80 text-white text-xs font-bold flex items-center justify-center hover:bg-white hover:text-[#090d16]"
+                        className="absolute -top-2 -right-2 z-30 w-6 h-6 rounded-full bg-[#05080f] border border-white/80 text-white text-xs font-bold flex items-center justify-center hover:bg-white hover:text-[#05080f]"
                       >
                         ×
                       </button>
@@ -802,11 +791,10 @@ export default function App() {
           </footer>
         </>
       ) : (
-        /* Tab Aplikasi: grid lanskap lega dengan ruang bernafas */
         <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 mt-6 -mx-4 px-4 pt-3 pb-6 overflow-y-auto no-scrollbar">
           <div className="grid grid-cols-5 gap-6">
             {allAppsList.map((app, idx) => {
-              const isFocused = !showSettings && zone === 'content' && appGridIdx === idx;
+              const isFocused = !showSettings && !showFavPicker && zone === 'content' && appGridIdx === idx;
               const isHovered = hoveredAppIdx === idx;
               const showLabel = isFocused || isHovered;
               const isFav = activeFavoritePkgs.includes(app.packageName);
@@ -862,23 +850,80 @@ export default function App() {
         </main>
       )}
 
-      {/* Panel Setelan & Kelola Aplikasi Favorit */}
+      {/* Modal Tambah/Hapus Favorit Dock khusus saat tombol "+" diklik */}
+      {showFavPicker && (
+        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center px-16 py-12">
+          <div className="tvos-drawer-surface w-full max-w-4xl max-h-full rounded-[28px] p-7 flex flex-col gap-5 overflow-y-auto no-scrollbar">
+            <div className="flex items-center justify-between shrink-0 border-b border-white/10 pb-4">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight text-white">
+                  Atur Aplikasi Favorit Dock
+                </h2>
+                <p className="text-xs text-white/60 mt-0.5">
+                  {activeFavoritePkgs.length} aplikasi tersemat di dock • OK untuk tambah atau hapus
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFavPicker(false)}
+                className="tvos-nav-interactive tvos-glass-pill rounded-full px-3.5 py-1.5 text-xs font-medium text-white/85"
+              >
+                Selesai / Back
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-3.5">
+              {allAppsList.map((app, idx) => {
+                const focused = pickerIdx === idx;
+                const pinned = activeFavoritePkgs.includes(app.packageName);
+                return (
+                  <button
+                    key={`${app.packageName}-picker-${idx}`}
+                    type="button"
+                    ref={(el) => {
+                      pickerItemRefs.current[idx] = el;
+                    }}
+                    onClick={() => toggleFavoritePkg(app.packageName)}
+                    className={`tvos-tile-interactive rounded-2xl px-4 py-3.5 flex items-center justify-between gap-2 transition-transform duration-150 scroll-my-3 ${
+                      focused
+                        ? 'tvos-focus-card bg-white/25'
+                        : pinned
+                          ? 'bg-white/16 border border-white/30'
+                          : 'bg-white/6 border border-white/10 opacity-80'
+                    }`}
+                  >
+                    <span className="text-sm font-medium text-white truncate">{app.name}</span>
+                    <span className="text-xs font-semibold shrink-0 text-sky-200">
+                      {pinned ? 'Hapus' : '+'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Panel Setelan: Wallpaper Beranda, Wallpaper Lockscreen & Sistem TV (siap untuk banyak wallpaper) */}
       {showSettings && (
         <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-end p-8">
-          <div className="tvos-drawer-surface w-[520px] h-full max-h-[calc(100vh-4rem)] rounded-[28px] p-6 flex flex-col gap-5 overflow-y-auto no-scrollbar">
+          <div className="tvos-drawer-surface w-[660px] h-full max-h-[calc(100vh-4rem)] rounded-[28px] p-6 flex flex-col gap-6 overflow-y-auto no-scrollbar">
             <div className="flex items-center justify-between shrink-0 border-b border-white/10 pb-3.5">
               <div>
                 <h2 className="text-lg font-semibold tracking-tight text-white">Tampilan & Setelan</h2>
-                <p className="text-xs text-white/55 mt-0.5">Wallpaper vektor & favorit dock</p>
+                <p className="text-xs text-white/55 mt-0.5">Wallpaper vektor & sistem TV</p>
               </div>
               <span className="text-xs text-white/55">Back untuk tutup</span>
             </div>
 
             <div className="shrink-0">
-              <p className="text-[11px] uppercase tracking-widest text-white/60 font-semibold mb-2.5">
-                Wallpaper Beranda
-              </p>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="flex items-center justify-between mb-2.5">
+                <p className="text-[11px] uppercase tracking-widest text-white/60 font-semibold">
+                  Wallpaper Beranda ({HOME_WALLPAPERS.length})
+                </p>
+                <span className="text-[11px] text-white/45">4 kolom</span>
+              </div>
+              <div className="grid grid-cols-4 gap-3 max-h-60 overflow-y-auto no-scrollbar p-1">
                 {HOME_WALLPAPERS.map((wp, idx) => {
                   const focused = settingsSection === 'homeWp' && settingsIdx === idx;
                   const active = homeWpId === wp.id;
@@ -902,6 +947,8 @@ export default function App() {
                         <img
                           src={wp.src}
                           alt={wp.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -915,10 +962,13 @@ export default function App() {
             </div>
 
             <div className="shrink-0">
-              <p className="text-[11px] uppercase tracking-widest text-white/60 font-semibold mb-2.5">
-                Wallpaper Lockscreen (Mode Jam)
-              </p>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="flex items-center justify-between mb-2.5">
+                <p className="text-[11px] uppercase tracking-widest text-white/60 font-semibold">
+                  Wallpaper Lockscreen / Mode Jam ({LOCK_WALLPAPERS.length})
+                </p>
+                <span className="text-[11px] text-white/45">4 kolom</span>
+              </div>
+              <div className="grid grid-cols-4 gap-3 max-h-60 overflow-y-auto no-scrollbar p-1">
                 {LOCK_WALLPAPERS.map((wp, idx) => {
                   const focused = settingsSection === 'lockWp' && settingsIdx === idx;
                   const active = lockWpId === wp.id;
@@ -942,48 +992,13 @@ export default function App() {
                         <img
                           src={wp.src}
                           alt={wp.name}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       </div>
                       <span className="text-[11px] font-medium text-white/85 truncate w-full text-center">
                         {wp.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="shrink-0">
-              <div className="flex items-center justify-between mb-2.5">
-                <p className="text-[11px] uppercase tracking-widest text-white/60 font-semibold">
-                  Aplikasi Favorit Dock ({activeFavoritePkgs.length} dipilih)
-                </p>
-                <span className="text-[11px] text-white/50">OK: tambah / hapus</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {allAppsList.map((app, idx) => {
-                  const focused = settingsSection === 'favorites' && settingsIdx === idx;
-                  const pinned = activeFavoritePkgs.includes(app.packageName);
-                  return (
-                    <button
-                      key={`${app.packageName}-fav-${idx}`}
-                      type="button"
-                      ref={(el) => {
-                        favAppRefs.current[idx] = el;
-                      }}
-                      onClick={() => toggleFavoritePkg(app.packageName)}
-                      className={`tvos-tile-interactive rounded-xl px-3 py-2 flex items-center justify-between gap-1.5 transition-transform duration-150 scroll-my-3 ${
-                        focused
-                          ? 'tvos-focus-card bg-white/25'
-                          : pinned
-                            ? 'bg-white/18 border border-white/30'
-                            : 'bg-white/6 border border-white/10 opacity-75'
-                      }`}
-                    >
-                      <span className="text-xs font-medium text-white truncate">{app.name}</span>
-                      <span className="text-[11px] font-semibold shrink-0 text-sky-200">
-                        {pinned ? 'Hapus' : '+'}
                       </span>
                     </button>
                   );
