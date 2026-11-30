@@ -11,7 +11,6 @@ import {
 } from './nativeBridge';
 import {
   SYSTEM_ACTIONS,
-  WEATHER_CITIES,
   type DockEntry,
   type InstalledApp,
   type SettingsSection,
@@ -51,7 +50,83 @@ const PREVIEW_FALLBACK_APPS: InstalledApp[] = [
 const PICKER_COLS = 4;
 const APP_GRID_COLS = 5;
 const LONG_PRESS_MS = 550;
-const WEATHER_CITY_KEY = 'tv_weather_city_v1';
+const AUTO_GEO_CACHE_KEY = 'tv_auto_geo_v1';
+
+interface GeoLocation {
+  city: string;
+  lat: number;
+  lon: number;
+  ts?: number;
+}
+
+function getFallbackGeo(): GeoLocation {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const city = tz.includes('/') ? tz.split('/').pop()?.replace(/_/g, ' ') || 'Lokasi' : 'Lokasi';
+    return { city, lat: -6.2088, lon: 106.8456 };
+  } catch {
+    return { city: 'Lokasi', lat: -6.2088, lon: 106.8456 };
+  }
+}
+
+function readCachedGeo(): GeoLocation | null {
+  try {
+    const raw = localStorage.getItem(AUTO_GEO_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.lat === 'number' && typeof parsed?.lon === 'number' && parsed?.city) {
+      return parsed as GeoLocation;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveDeviceGeo(): Promise<GeoLocation> {
+  const cached = readCachedGeo();
+  if (cached?.ts && Date.now() - cached.ts < 6 * 60 * 60 * 1000) {
+    return cached;
+  }
+
+  try {
+    const res = await fetch('https://ipwho.is/');
+    const data = await res.json();
+    if (data?.success && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+      const geo: GeoLocation = {
+        city: data.city || data.region || getFallbackGeo().city,
+        lat: data.latitude,
+        lon: data.longitude,
+        ts: Date.now(),
+      };
+      localStorage.setItem(AUTO_GEO_CACHE_KEY, JSON.stringify(geo));
+      return geo;
+    }
+  } catch {
+    // Lanjut ke fallback kedua
+  }
+
+  try {
+    const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
+    const data = await res.json();
+    const lat = Number(data?.latitude);
+    const lon = Number(data?.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      const geo: GeoLocation = {
+        city: data.city || data.region || getFallbackGeo().city,
+        lat,
+        lon,
+        ts: Date.now(),
+      };
+      localStorage.setItem(AUTO_GEO_CACHE_KEY, JSON.stringify(geo));
+      return geo;
+    }
+  } catch {
+    // Abaikan jika offline
+  }
+
+  return cached ?? getFallbackGeo();
+}
 
 function pickTileBg(pkg: string, hasBanner?: boolean): string {
   if (hasBanner) return 'bg-[#0f172a]';
@@ -63,6 +138,17 @@ function pickTileBg(pkg: string, hasBanner?: boolean): string {
   if (k.includes('vlc')) return 'bg-gradient-to-br from-[#ea580c] to-[#9a3412]';
   if (k.includes('netflix')) return 'bg-[#141414]';
   return 'bg-gradient-to-br from-[#1e293b] to-[#0f172a]';
+}
+
+function pickFocusGlow(pkg: string): string {
+  const k = pkg.toLowerCase();
+  if (k === '__live_tv__') return 'rgba(59, 130, 246, 0.52)';
+  if (k.includes('youtube')) return 'rgba(239, 68, 68, 0.52)';
+  if (k.includes('bstar') || k.includes('bili')) return 'rgba(14, 165, 233, 0.52)';
+  if (k.includes('vlc')) return 'rgba(249, 115, 22, 0.52)';
+  if (k.includes('vending')) return 'rgba(16, 185, 129, 0.48)';
+  if (k.includes('netflix')) return 'rgba(220, 38, 38, 0.5)';
+  return 'rgba(148, 163, 184, 0.42)';
 }
 
 function weatherCodeToLabel(code: number): string {
@@ -77,15 +163,12 @@ function weatherCodeToLabel(code: number): string {
 type DockActionId = 'moveLeft' | 'moveRight' | 'unpin' | 'close';
 
 export default function App() {
-  const [weatherCity, setWeatherCity] = useState<string>(
-    () => localStorage.getItem(WEATHER_CITY_KEY) || WEATHER_CITIES[0].name
-  );
   const [weather, setWeather] = useState<WeatherInfo>(() => ({
     temp: 24,
     label: 'Cerah',
     sunrise: '05:35',
     code: 0,
-    city: localStorage.getItem(WEATHER_CITY_KEY) || WEATHER_CITIES[0].name,
+    city: (readCachedGeo() ?? getFallbackGeo()).city,
   }));
 
   const [installedApps, setInstalledApps] = useState<InstalledApp[]>(() => readCachedApps());
@@ -116,26 +199,15 @@ export default function App() {
   );
   const [pendingWpId, setPendingWpId] = useState<string | null>(null);
   const [wpTargetIdx, setWpTargetIdx] = useState(2);
-  const [glassBlur, setGlassBlur] = useState<boolean>(
-    () => localStorage.getItem('tv_glass_blur') === '1'
+  const [theme, setTheme] = useState<'dark' | 'light'>(
+    () => (localStorage.getItem('tv_theme_mode') === 'light' ? 'light' : 'dark')
   );
 
-  const toggleGlassBlur = useCallback(() => {
-    setGlassBlur((prev) => {
-      const next = !prev;
-      localStorage.setItem('tv_glass_blur', next ? '1' : '0');
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      localStorage.setItem('tv_theme_mode', next);
       return next;
-    });
-  }, []);
-
-  const cycleWeatherCity = useCallback((step: 1 | -1 = 1) => {
-    setWeatherCity((prev) => {
-      const idx = WEATHER_CITIES.findIndex((c) => c.name === prev);
-      const base = idx === -1 ? 0 : idx;
-      const nextCity = WEATHER_CITIES[(base + step + WEATHER_CITIES.length) % WEATHER_CITIES.length].name;
-      localStorage.setItem(WEATHER_CITY_KEY, nextCity);
-      setWeather((w) => ({ ...w, city: nextCity }));
-      return nextCity;
     });
   }, []);
 
@@ -152,6 +224,7 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('wallpapers');
   const [settingsIdx, setSettingsIdx] = useState(0);
 
+  const dockScrollRef = useRef<HTMLDivElement | null>(null);
   const dockItemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const appCardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const pickerItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -318,9 +391,11 @@ export default function App() {
       !showFavPicker &&
       !dockActionTarget
     ) {
+      const container = dockScrollRef.current;
       const el = dockItemRefs.current[safeDockIdx];
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      if (container && el) {
+        const left = el.offsetLeft - (container.clientWidth - el.offsetWidth) / 2;
+        container.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
       }
     }
   }, [activeTab, zone, safeDockIdx, showSettings, showFavPicker, dockActionTarget, dockItems.length]);
@@ -338,19 +413,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const cityObj = WEATHER_CITIES.find((c) => c.name === weatherCity) ?? WEATHER_CITIES[0];
-
     const fetchWeather = async () => {
       try {
+        const geo = await resolveDeviceGeo();
         const res = await fetch(
-          `https://api.open-meteo.com/v1/forecast?latitude=${cityObj.lat}&longitude=${cityObj.lon}&current=temperature_2m,weather_code&daily=sunrise&timezone=auto&forecast_days=1`
+          `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&current=temperature_2m,weather_code&daily=sunrise&timezone=auto&forecast_days=1`
         );
         const data = await res.json();
         const temp = Math.round(data?.current?.temperature_2m ?? 24);
         const code = Number(data?.current?.weather_code ?? 0);
         const sunriseRaw: string = data?.daily?.sunrise?.[0] ?? '';
         const sunrise = sunriseRaw.includes('T') ? sunriseRaw.split('T')[1].slice(0, 5) : '05:35';
-        setWeather({ temp, label: weatherCodeToLabel(code), sunrise, code, city: cityObj.name });
+        setWeather({ temp, label: weatherCodeToLabel(code), sunrise, code, city: geo.city });
       } catch {
         // Fallback diam saat offline
       }
@@ -358,7 +432,7 @@ export default function App() {
     void fetchWeather();
     const interval = setInterval(fetchWeather, 30 * 60 * 1000);
     return () => clearInterval(interval);
-  }, [weatherCity]);
+  }, []);
 
   useEffect(() => {
     const syncApps = () => {
@@ -570,15 +644,15 @@ export default function App() {
           e.preventDefault();
           if (settingsSection === 'wallpapers') {
             setSettingsIdx((prev) => Math.min(prev + 1, WALLPAPERS.length - 1));
-          } else if (SYSTEM_ACTIONS[settingsIdx]?.id === 'weatherCity') {
-            cycleWeatherCity(1);
+          } else if (SYSTEM_ACTIONS[settingsIdx]?.id === 'theme') {
+            toggleTheme();
           }
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
           if (settingsSection === 'wallpapers') {
             setSettingsIdx((prev) => Math.max(prev - 1, 0));
-          } else if (SYSTEM_ACTIONS[settingsIdx]?.id === 'weatherCity') {
-            cycleWeatherCity(-1);
+          } else if (SYSTEM_ACTIONS[settingsIdx]?.id === 'theme') {
+            toggleTheme();
           }
         } else if (isOk) {
           e.preventDefault();
@@ -587,10 +661,8 @@ export default function App() {
             setPendingWpId(WALLPAPERS[settingsIdx].id);
           } else if (settingsSection === 'system') {
             const act = SYSTEM_ACTIONS[settingsIdx].id;
-            if (act === 'weatherCity') {
-              cycleWeatherCity(1);
-            } else if (act === 'glassBlur') {
-              toggleGlassBlur();
+            if (act === 'theme') {
+              toggleTheme();
             } else if (act === 'screensaver') {
               setShowSettings(false);
               setIsIdle(true);
@@ -777,8 +849,7 @@ export default function App() {
     toggleFavoritePkg,
     openFavoritePicker,
     showToast,
-    toggleGlassBlur,
-    cycleWeatherCity,
+    toggleTheme,
     applyWallpaper,
   ]);
 
@@ -789,25 +860,48 @@ export default function App() {
         wallpaperId={activeLockWp?.id}
         wallpaperSrc={activeLockWp?.src}
         wallpaperName={activeLockWp?.name}
-        glassBlur={glassBlur}
         onDismiss={() => setIsIdle(false)}
       />
     );
   }
 
+  const focusedPkg =
+    activeTab === 'beranda'
+      ? dockItems[safeDockIdx]?.packageName
+      : allAppsList[safeAppGridIdx]?.packageName;
+  const focusedAmbientGlow = focusedPkg ? pickFocusGlow(focusedPkg) : 'rgba(59, 130, 246, 0.35)';
+
+  const parallaxX = activeTab === 'beranda' ? Math.max(Math.min((safeDockIdx - 2) * -4, 12), -12) : 0;
+
   return (
     <div
-      className={`relative h-screen w-screen overflow-hidden bg-[#070a12] text-slate-50 px-10 pt-6 pb-6 flex flex-col justify-between select-none ${
-        glassBlur ? 'tv-blur-on' : ''
+      style={{ backgroundColor: 'var(--tv-canvas)', color: 'var(--tv-text)' }}
+      className={`relative h-screen w-screen overflow-hidden px-10 pt-6 pb-6 flex flex-col justify-between select-none ${
+        theme === 'light' ? 'tv-light' : ''
       }`}
     >
       {activeHomeWp && (
         <img
           src={activeHomeWp.src}
           alt={activeHomeWp.name}
+          style={{
+            transform: `translate3d(${parallaxX}px, 0, 0) scale(1.08)`,
+            transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
         />
       )}
+      <div className="absolute inset-0 tv-aurora pointer-events-none" />
+      <div
+        aria-hidden="true"
+        style={{
+          background: `radial-gradient(ellipse 64% 38% at 50% 92%, ${focusedAmbientGlow} 0%, transparent 72%)`,
+          transition: 'background 500ms ease',
+        }}
+        className={`absolute inset-0 pointer-events-none ${
+          theme === 'light' ? 'opacity-20' : 'opacity-40'
+        }`}
+      />
       <div className="absolute inset-0 tv-cinema-vignette pointer-events-none" />
 
       {/* Top Navigation */}
@@ -831,7 +925,7 @@ export default function App() {
                     ? 'tv-nav-focused'
                     : isActive
                       ? 'tv-pill-active'
-                      : 'text-white/75 hover:text-white'
+                      : 'text-white/80 hover:text-white'
                 }`}
               >
                 {item.label}
@@ -865,7 +959,7 @@ export default function App() {
                   }
                 }}
                 className={`tv-nav-btn h-9 rounded-full px-3 flex items-center gap-1.5 ${
-                  isFocused ? 'tv-nav-focused' : 'tv-pill text-white/90'
+                  isFocused ? 'tv-nav-focused' : 'tv-pill'
                 }`}
               >
                 <TopBarIcon id={item.id as 'input' | 'wifi' | 'settings'} />
@@ -878,7 +972,7 @@ export default function App() {
 
       {/* Main Surface */}
       {activeTab === 'beranda' ? (
-        <>
+        <div key="beranda" className="tv-view-enter relative z-10 flex-1 flex flex-col justify-between min-h-0">
           <HomeClockBlock weather={weather} />
 
           <section aria-label="Aplikasi Favorit" className="relative z-10 w-full max-w-6xl mx-auto shrink-0">
@@ -914,8 +1008,11 @@ export default function App() {
               </div>
             )}
 
-            <div className="tv-tray rounded-[22px] px-3.5 py-2.5">
-              <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar px-1.5 pt-1.5 pb-1">
+            <div className="tv-tray rounded-[22px] px-3 py-1.5">
+              <div
+                ref={dockScrollRef}
+                className="flex items-center gap-3.5 overflow-x-auto no-scrollbar px-3 pt-3 pb-2"
+              >
                 {dockItems.map((item, idx) => {
                   const isFocused =
                     !showSettings &&
@@ -954,16 +1051,18 @@ export default function App() {
                             name: item.name,
                           });
                         }}
-                        className={`tv-card h-[76px] rounded-xl overflow-hidden flex items-center justify-center ${
+                        style={{
+                          backgroundColor: item.isAddBtn ? 'var(--tv-surface-subtle)' : undefined,
+                          color: item.isAddBtn ? 'var(--tv-text)' : undefined,
+                        }}
+                        className={`tv-card h-[76px] rounded-xl flex items-center justify-center ${
                           item.isAddBtn ? 'w-[76px]' : 'aspect-video'
-                        } ${item.tileBg} border ${
-                          isFocused
-                            ? 'tv-card-focused border-white'
-                            : 'border-white/16 opacity-95'
+                        } ${item.isAddBtn ? '' : item.tileBg} ${
+                          isFocused ? 'tv-card-focused' : 'opacity-90'
                         }`}
                       >
                         {item.isAddBtn ? (
-                          <span className="text-2xl font-light leading-none text-white/90">+</span>
+                          <span className="text-2xl font-light leading-none">+</span>
                         ) : (
                           <AppTileVisual
                             packageName={item.packageName}
@@ -976,7 +1075,7 @@ export default function App() {
                       </button>
 
                       <span
-                        className={`mt-1.5 text-xs font-medium text-white/95 max-w-[130px] truncate transition-opacity duration-150 ${
+                        className={`mt-1.5 text-xs font-medium text-[var(--tv-text)] max-w-[130px] truncate transition-opacity duration-150 ${
                           isFocused ? 'opacity-100' : 'opacity-0 pointer-events-none'
                         }`}
                       >
@@ -988,14 +1087,14 @@ export default function App() {
               </div>
             </div>
           </section>
-        </>
+        </div>
       ) : (
-        <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 mt-4 flex flex-col min-h-0">
+        <main key="aplikasi" className="tv-view-enter relative z-10 w-full max-w-6xl mx-auto flex-1 mt-4 flex flex-col min-h-0">
           <div className="flex items-center justify-between mb-3 shrink-0">
-            <h1 className="text-base font-semibold tracking-tight text-white">
+            <h1 className="text-base font-semibold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.4)]">
               Semua Aplikasi ({allAppsList.length})
             </h1>
-            <span className="text-xs text-white/60">
+            <span className="text-xs text-white/75">
               {activeFavoritePkgs.length} di Dock
             </span>
           </div>
@@ -1030,8 +1129,8 @@ export default function App() {
                           added ? `${app.name} disematkan` : `${app.name} dihapus`
                         );
                       }}
-                      className={`tv-card relative aspect-video w-full rounded-xl overflow-hidden flex items-center justify-center ${tileBg} border ${
-                        isFocused ? 'tv-card-focused border-white' : 'border-white/15'
+                      className={`tv-card relative aspect-video w-full rounded-xl flex items-center justify-center ${tileBg} ${
+                        isFocused ? 'tv-card-focused' : 'opacity-90'
                       }`}
                     >
                       {isFav && (
@@ -1051,7 +1150,7 @@ export default function App() {
                       />
                     </button>
 
-                    <span className="mt-1.5 text-xs font-medium text-white/90 max-w-[140px] truncate text-center">
+                    <span className="mt-1.5 text-xs font-medium text-white/90 max-w-[140px] truncate text-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]">
                       {app.name}
                     </span>
                   </div>
@@ -1063,7 +1162,7 @@ export default function App() {
       )}
 
       {toastMsg && (
-        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 tv-drawer-panel rounded-full px-4 py-2 text-xs font-medium text-white">
+        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 tv-drawer-panel rounded-full px-4 py-2 text-xs font-medium text-[var(--tv-text)]">
           {toastMsg}
         </div>
       )}
@@ -1086,8 +1185,7 @@ export default function App() {
           lockWpId={lockWpId}
           pendingWpId={pendingWpId}
           wpTargetIdx={wpTargetIdx}
-          glassBlur={glassBlur}
-          weatherCity={weatherCity}
+          theme={theme}
           settingsSection={settingsSection}
           settingsIdx={settingsIdx}
           wpRefs={wpRefs}
@@ -1099,10 +1197,8 @@ export default function App() {
           onApplyWallpaper={applyWallpaper}
           onCancelPendingWp={() => setPendingWpId(null)}
           onSystemAction={(id) => {
-            if (id === 'weatherCity') {
-              cycleWeatherCity(1);
-            } else if (id === 'glassBlur') {
-              toggleGlassBlur();
+            if (id === 'theme') {
+              toggleTheme();
             } else if (id === 'screensaver') {
               setShowSettings(false);
               setIsIdle(true);

@@ -31,7 +31,7 @@ export function TopBarIcon({ id }: { id: 'input' | 'wifi' | 'settings' }) {
 export function WeatherGlyph({ code }: { code: number }) {
   if (code === 0) {
     return (
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="12" cy="12" r="4" />
         <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
       </svg>
@@ -39,13 +39,13 @@ export function WeatherGlyph({ code }: { code: number }) {
   }
   if (code <= 48) {
     return (
-      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-sky-200" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M17.5 19H9a5 5 0 0 1-.5-9.98A6 6 0 0 1 19.8 11 4 4 0 0 1 17.5 19Z" />
       </svg>
     );
   }
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-sky-300" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4 text-sky-500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M17.5 16H9a5 5 0 0 1-.5-9.98A6 6 0 0 1 19.8 8 4 4 0 0 1 17.5 16Z" />
       <path d="M10 19l-1 2M14 19l-1 2M18 19l-1 2" />
     </svg>

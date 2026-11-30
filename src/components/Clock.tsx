@@ -53,20 +53,23 @@ export const HomeClockBlock = memo(function HomeClockBlock({
   return (
     <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 flex flex-col justify-center">
       <div className="max-w-md">
-        <div className="tabular-clock text-[4.5rem] leading-[0.95] font-semibold tracking-[-0.03em] text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.45)]">
+        <div
+          key={timeStr}
+          className="tv-clock-tick tabular-clock text-[4.5rem] leading-[0.95] font-semibold tracking-[-0.03em] text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.45)]"
+        >
           {timeStr}
         </div>
 
-        <p className="mt-2 text-base font-medium tracking-[-0.01em] text-white/90 capitalize">
+        <p className="mt-2 text-base font-medium tracking-[-0.01em] text-white/90 capitalize drop-shadow-[0_2px_10px_rgba(0,0,0,0.4)]">
           {dateStr}
         </p>
 
-        <div className="mt-3 inline-flex items-center gap-2 rounded-full tv-pill px-3 py-1 text-xs text-white/90">
+        <div className="mt-3 inline-flex items-center gap-2 rounded-full tv-pill px-3.5 py-1 text-xs">
           <WeatherGlyph code={weather.code} />
-          <span className="tabular-clock font-semibold text-white">{weather.temp}°</span>
-          <span className="text-white/85">{weather.label}</span>
-          <span aria-hidden="true" className="text-white/30">•</span>
-          <span className="text-amber-200/90 font-medium">{weather.city}</span>
+          <span className="tabular-clock font-semibold text-[var(--tv-text)]">{weather.temp}°</span>
+          <span className="text-[var(--tv-text-muted)]">{weather.label}</span>
+          <span aria-hidden="true" className="text-[var(--tv-text-muted)] opacity-50">•</span>
+          <span className="font-semibold text-[var(--tv-text)]">{weather.city}</span>
         </div>
       </div>
     </main>
@@ -78,14 +81,12 @@ export const LockClockScreen = memo(function LockClockScreen({
   wallpaperId,
   wallpaperSrc,
   wallpaperName,
-  glassBlur,
   onDismiss,
 }: {
   weather: WeatherInfo;
   wallpaperId?: string;
   wallpaperSrc?: string;
   wallpaperName?: string;
-  glassBlur?: boolean;
   onDismiss: () => void;
 }) {
   const { timeStr, dateStr } = useMinuteClock();
@@ -95,11 +96,9 @@ export const LockClockScreen = memo(function LockClockScreen({
   return (
     <div
       onClick={onDismiss}
-      className={`font-lock-display relative h-screen w-screen overflow-hidden bg-[#070a12] flex flex-col items-center justify-between py-7 px-10 select-none ${
-        glassBlur ? 'tv-blur-on' : ''
-      }`}
+      className="tv-lock-enter font-lock-display relative h-screen w-screen overflow-hidden bg-[#070a12] flex flex-col items-center justify-between py-7 px-10 select-none"
     >
-      {/* Lapisan 0: Wallpaper penuh */}
+      {/* Lapisan 0: Wallpaper penuh + cahaya aurora halus */}
       {wallpaperSrc && (
         <img
           src={wallpaperSrc}
@@ -107,10 +106,14 @@ export const LockClockScreen = memo(function LockClockScreen({
           className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
         />
       )}
+      <div className="absolute inset-0 z-0 tv-aurora pointer-events-none" />
 
       {/* Lapisan 10: Jam besar di belakang objek depan (depth occlusion) */}
       <div className="pointer-events-none absolute inset-x-0 top-[21%] z-10 flex justify-center">
-        <div className="tabular-clock text-[11rem] leading-[0.88] font-extrabold tracking-[-0.02em] text-white drop-shadow-[0_10px_34px_rgba(0,0,0,0.45)]">
+        <div
+          key={lockTimeStr}
+          className="tv-clock-tick tabular-clock text-[11rem] leading-[0.88] font-extrabold tracking-[-0.02em] text-white drop-shadow-[0_10px_34px_rgba(0,0,0,0.45)]"
+        >
           {lockTimeStr}
         </div>
       </div>
