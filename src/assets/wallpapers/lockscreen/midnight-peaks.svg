@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
   <defs>
     <linearGradient id="lsky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#061226"/>
-      <stop offset="55%" stop-color="#102c57"/>
-      <stop offset="100%" stop-color="#091a36"/>
+      <stop offset="0%" stop-color="#071636"/>
+      <stop offset="55%" stop-color="#143b7a"/>
+      <stop offset="100%" stop-color="#0c2654"/>
     </linearGradient>
   </defs>
   <rect width="1920" height="1080" fill="url(#lsky)"/>
-  <circle cx="1520" cy="220" r="96" fill="#bae6fd" opacity="0.14"/>
-  <circle cx="1520" cy="220" r="52" fill="#e0f2fe" opacity="0.88"/>
-  <path d="M0 840 L340 580 L630 710 L960 440 L1320 680 L1620 530 L1920 720 L1920 1080 L0 1080 Z" fill="#0d254d"/>
-  <path d="M0 930 L280 740 L580 850 L960 610 L1380 830 L1700 700 L1920 870 L1920 1080 L0 1080 Z" fill="#07152e"/>
+  <circle cx="1440" cy="230" r="115" fill="#bae6fd" opacity="0.14"/>
+  <circle cx="1440" cy="230" r="68" fill="#e0f2fe" opacity="0.92"/>
+  <path d="M0 780 L340 570 L620 680 L960 405 L1300 660 L1620 520 L1920 690 L1920 1080 L0 1080 Z" fill="#0f2c5c"/>
+  <path d="M0 910 L290 730 L590 835 L960 535 L1350 815 L1690 695 L1920 855 L1920 1080 L0 1080 Z" fill="#081a38"/>
 </svg>

@@ -1,5 +1,39 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("./assets/fonts/figtree-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Figtree";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url("./assets/fonts/figtree-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+.font-lock-display {
+  font-family: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  --tv-canvas: #070a12;
+  --tv-surface: rgba(14, 19, 32, 0.88);
+  --tv-surface-elevated: rgba(18, 25, 41, 0.96);
+  --tv-tray: rgba(11, 16, 28, 0.78);
+  --tv-border: rgba(255, 255, 255, 0.14);
+  --tv-border-strong: rgba(255, 255, 255, 0.28);
+  --tv-text: #f8fafc;
+  --tv-text-muted: rgba(241, 245, 249, 0.68);
+  --tv-warm-amber: #f59e0b;
+  --tv-warm-glow: rgba(245, 158, 11, 0.14);
+}
+
 @layer base {
   html,
   body,
@@ -9,10 +43,11 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-    background-color: #05080f;
-    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    background-color: var(--tv-canvas);
+    color: var(--tv-text);
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
   * {
@@ -33,72 +68,136 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Vignet ala layar TV agar fokus tengah kuat dan tepi wallpaper lebih halus */
-.tv-vignette {
-  background: radial-gradient(
-    ellipse at 50% 46%,
-    rgba(5, 8, 15, 0.08) 0%,
-    rgba(5, 8, 15, 0.34) 58%,
-    rgba(3, 5, 10, 0.78) 100%
-  );
+/* Vignet hangat sinematik: pusat jam terang & tepi tenang tanpa GPU blur */
+.tv-cinema-vignette {
+  background:
+    radial-gradient(
+      ellipse 70% 55% at 22% 44%,
+      var(--tv-warm-glow) 0%,
+      rgba(245, 158, 11, 0.03) 45%,
+      transparent 75%
+    ),
+    radial-gradient(
+      ellipse at 50% 45%,
+      rgba(7, 10, 18, 0.12) 0%,
+      rgba(7, 10, 18, 0.48) 58%,
+      rgba(4, 6, 12, 0.88) 100%
+    );
 }
 
-/* Permukaan editorial minimalis (ringan tanpa backdrop-filter agar mulus di GPU TV) */
-.tvos-glass-pill {
-  background: rgba(10, 15, 26, 0.54);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+.tv-lock-vignette {
+  background:
+    radial-gradient(
+      ellipse 60% 45% at 50% 45%,
+      rgba(245, 158, 11, 0.12) 0%,
+      rgba(7, 10, 18, 0.42) 60%,
+      rgba(4, 6, 12, 0.9) 100%
+    );
 }
 
-.tvos-glass-pill-active {
-  background: rgba(255, 255, 255, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.28);
-}
-
-.tvos-dock-tray {
+/* Specular Fake-Glass ringan (kilau tepi kaca tanpa GPU blur per-frame) */
+.tv-pill {
   background: linear-gradient(
-    180deg,
-    rgba(12, 18, 30, 0.64) 0%,
-    rgba(7, 11, 19, 0.82) 100%
+    155deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(14, 20, 34, 0.58) 55%,
+    rgba(8, 12, 22, 0.72) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
 }
 
-.tvos-tile-surface {
+.tv-pill-active {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+}
+
+.tv-tray {
   background: linear-gradient(
     165deg,
-    rgba(255, 255, 255, 0.11) 0%,
-    rgba(255, 255, 255, 0.03) 100%
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(16, 24, 42, 0.56) 45%,
+    rgba(8, 12, 22, 0.78) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 18px 42px rgba(0, 0, 0, 0.48);
 }
 
-.tvos-drawer-surface {
+.tv-tile-base {
+  background: linear-gradient(
+    160deg,
+    rgba(30, 41, 59, 0.85) 0%,
+    rgba(15, 23, 42, 0.92) 100%
+  );
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+}
+
+.tv-drawer-panel {
   background: linear-gradient(
     170deg,
-    rgba(13, 19, 32, 0.96) 0%,
-    rgba(7, 11, 19, 0.98) 100%
+    rgba(17, 24, 42, 0.94) 0%,
+    rgba(8, 12, 22, 0.98) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 24px 64px rgba(0, 0, 0, 0.72);
 }
 
-/* Satu ring/border fokus & hover bersih tanpa shadow ganda */
-.tvos-nav-interactive:hover,
-.tvos-focus-pill {
+/* Opsional: blur statis hanya pada kontainer diam (bukan kartu bergerak) */
+.tv-blur-on .tv-pill,
+.tv-blur-on .tv-pill-active,
+.tv-blur-on .tv-tray,
+.tv-blur-on .tv-drawer-panel {
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+}
+
+/* Fokus D-pad tegas untuk jarak 2-3 meter: ring putih + elevasi bersih */
+.tv-nav-btn {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.tv-nav-btn:hover,
+.tv-nav-focused {
   background: #ffffff !important;
-  color: #05080f !important;
+  color: #070a12 !important;
   border-color: #ffffff !important;
-  transform: scale(1.05);
-  box-shadow: 0 0 0 2px #ffffff;
+  transform: scale(1.06);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
   z-index: 20;
 }
 
-.tvos-tile-interactive:hover,
-.tvos-focus-card {
-  transform: scale(1.05);
-  box-shadow: 0 0 0 3px #ffffff;
+.tv-card {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.tv-card:hover,
+.tv-card-focused {
+  transform: scale(1.055);
+  border-color: #ffffff !important;
+  box-shadow: 0 0 0 3px #ffffff, 0 16px 36px rgba(0, 0, 0, 0.58);
   z-index: 20;
+}
+
+.tv-kbd-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.32rem;
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {

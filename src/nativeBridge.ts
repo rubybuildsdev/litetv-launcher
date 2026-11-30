@@ -4,6 +4,7 @@ export interface InstalledApp {
   name: string;
   packageName: string;
   icon: string;
+  isBanner?: boolean;
 }
 
 interface TvBridgePlugin {
@@ -16,7 +17,7 @@ interface TvBridgePlugin {
 const TvBridge = registerPlugin<TvBridgePlugin>('TvBridge');
 export const isNative = Capacitor.isNativePlatform();
 
-const APPS_CACHE_KEY = 'tv_installed_apps_cache_v1';
+const APPS_CACHE_KEY = 'tv_installed_apps_cache_v2';
 
 export function readCachedApps(): InstalledApp[] {
   try {

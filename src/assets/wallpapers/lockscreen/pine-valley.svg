@@ -7,8 +7,8 @@
     </linearGradient>
   </defs>
   <rect width="1920" height="1080" fill="url(#psky)"/>
-  <circle cx="380" cy="240" r="78" fill="#a7f3d0" opacity="0.12"/>
-  <circle cx="380" cy="240" r="40" fill="#d1fae5" opacity="0.8"/>
-  <path d="M0 760 Q480 610 960 720 T1920 670 L1920 1080 L0 1080 Z" fill="#0d2c26"/>
-  <path d="M0 860 Q560 760 1120 860 T1920 820 L1920 1080 L0 1080 Z" fill="#071a16"/>
+  <circle cx="1440" cy="230" r="108" fill="#a7f3d0" opacity="0.12"/>
+  <circle cx="1440" cy="230" r="62" fill="#d1fae5" opacity="0.86"/>
+  <path d="M0 780 Q460 640 960 440 Q1460 640 1920 710 L1920 1080 L0 1080 Z" fill="#0d2c26"/>
+  <path d="M0 880 Q520 750 960 560 Q1420 760 1920 830 L1920 1080 L0 1080 Z" fill="#071a16"/>
 </svg>

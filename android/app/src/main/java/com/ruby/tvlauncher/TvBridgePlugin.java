@@ -57,31 +57,54 @@ public class TvBridgePlugin extends Plugin {
             if (pkg.equals(selfPkg) || seen.contains(pkg)) continue;
             seen.add(pkg);
 
+            Drawable banner = info.activityInfo.loadBanner(pm);
+            if (banner == null && info.activityInfo.applicationInfo != null) {
+                banner = pm.getApplicationBanner(info.activityInfo.applicationInfo);
+            }
+
+            boolean hasBanner = banner != null;
+            String encodedImage = hasBanner
+                    ? drawableToBase64(banner, 192, 108)
+                    : drawableToBase64(info.loadIcon(pm), 96, 96);
+
             JSObject obj = new JSObject();
             obj.put("name", info.loadLabel(pm).toString());
             obj.put("packageName", pkg);
-            obj.put("icon", drawableToBase64(info.loadIcon(pm)));
+            obj.put("icon", encodedImage);
+            obj.put("isBanner", hasBanner);
             apps.put(obj);
         }
     }
 
-    private String drawableToBase64(Drawable drawable) {
+    private String drawableToBase64(Drawable drawable, int targetW, int targetH) {
+        if (drawable == null) return "";
         try {
-            Bitmap bitmap;
+            Bitmap source;
+            boolean createdSource = false;
             if (drawable instanceof BitmapDrawable && ((BitmapDrawable) drawable).getBitmap() != null) {
-                bitmap = ((BitmapDrawable) drawable).getBitmap();
+                source = ((BitmapDrawable) drawable).getBitmap();
             } else {
-                int w = Math.max(drawable.getIntrinsicWidth(), 96);
-                int h = Math.max(drawable.getIntrinsicHeight(), 96);
-                bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                Canvas canvas = new Canvas(bitmap);
+                int w = Math.max(drawable.getIntrinsicWidth(), targetW);
+                int h = Math.max(drawable.getIntrinsicHeight(), targetH);
+                source = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                createdSource = true;
+                Canvas canvas = new Canvas(source);
                 drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
                 drawable.draw(canvas);
             }
-            Bitmap scaled = Bitmap.createScaledBitmap(bitmap, 96, 96, true);
+
+            Bitmap scaled = Bitmap.createScaledBitmap(source, targetW, targetH, true);
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            scaled.compress(Bitmap.CompressFormat.PNG, 85, baos);
-            return "data:image/png;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+            scaled.compress(Bitmap.CompressFormat.WEBP, 82, baos);
+
+            if (scaled != source) {
+                scaled.recycle();
+            }
+            if (createdSource) {
+                source.recycle();
+            }
+
+            return "data:image/webp;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
         } catch (Exception e) {
             return "";
         }

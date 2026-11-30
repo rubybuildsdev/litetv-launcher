@@ -1,10 +1,7 @@
 import { memo, useEffect, useState } from 'react';
-
-interface WeatherInfo {
-  temp: number;
-  label: string;
-  sunrise: string;
-}
+import type { WeatherInfo } from '../types';
+import { LOCK_DEPTH_MASKS } from '../wallpapers';
+import { WeatherGlyph } from './AppIcons';
 
 function msUntilNextMinute(from: Date): number {
   const next = new Date(from.getTime());
@@ -51,20 +48,26 @@ export const HomeClockBlock = memo(function HomeClockBlock({
 }: {
   weather: WeatherInfo;
 }) {
-  const { timeStr } = useMinuteClock();
+  const { timeStr, dateStr } = useMinuteClock();
 
   return (
     <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 flex flex-col justify-center">
-      <div className="tabular-clock text-[6.75rem] leading-[0.94] font-semibold tracking-[-0.04em] text-white">
-        {timeStr}
-      </div>
+      <div className="max-w-md">
+        <div className="tabular-clock text-[4.5rem] leading-[0.95] font-semibold tracking-[-0.03em] text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.45)]">
+          {timeStr}
+        </div>
 
-      <div className="mt-4 flex items-center gap-3 text-sm text-white/75">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/14 px-3.5 py-1 text-white/90">
-          <span className="tabular-clock font-medium">{weather.temp}°</span>
-          <span>{weather.label}</span>
-        </span>
-        <span className="text-white/60">Garut</span>
+        <p className="mt-2 text-base font-medium tracking-[-0.01em] text-white/90 capitalize">
+          {dateStr}
+        </p>
+
+        <div className="mt-3 inline-flex items-center gap-2 rounded-full tv-pill px-3 py-1 text-xs text-white/90">
+          <WeatherGlyph code={weather.code} />
+          <span className="tabular-clock font-semibold text-white">{weather.temp}°</span>
+          <span className="text-white/85">{weather.label}</span>
+          <span aria-hidden="true" className="text-white/30">•</span>
+          <span className="text-amber-200/90 font-medium">{weather.city}</span>
+        </div>
       </div>
     </main>
   );
@@ -72,57 +75,93 @@ export const HomeClockBlock = memo(function HomeClockBlock({
 
 export const LockClockScreen = memo(function LockClockScreen({
   weather,
+  wallpaperId,
   wallpaperSrc,
   wallpaperName,
+  glassBlur,
   onDismiss,
 }: {
   weather: WeatherInfo;
+  wallpaperId?: string;
   wallpaperSrc?: string;
   wallpaperName?: string;
+  glassBlur?: boolean;
   onDismiss: () => void;
 }) {
   const { timeStr, dateStr } = useMinuteClock();
+  const lockTimeStr = timeStr.replace('.', ':');
+  const depthMask = wallpaperId ? LOCK_DEPTH_MASKS[wallpaperId] : undefined;
 
   return (
     <div
       onClick={onDismiss}
-      className="relative h-screen w-screen overflow-hidden bg-[#05080f] flex flex-col items-center justify-between py-12 px-16 select-none"
+      className={`font-lock-display relative h-screen w-screen overflow-hidden bg-[#070a12] flex flex-col items-center justify-between py-7 px-10 select-none ${
+        glassBlur ? 'tv-blur-on' : ''
+      }`}
     >
+      {/* Lapisan 0: Wallpaper penuh */}
       {wallpaperSrc && (
         <img
           src={wallpaperSrc}
           alt={wallpaperName || 'Wallpaper Mode Jam'}
-          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
         />
       )}
-      <div className="absolute inset-0 tv-vignette pointer-events-none" />
 
-      <div className="text-center z-10">
-        <p className="text-2xl font-semibold text-white capitalize">{dateStr}</p>
-      </div>
-
-      <div className="relative w-full flex-1 flex flex-col items-center justify-center z-10">
-        <div className="tabular-clock text-[9.25rem] leading-none font-semibold tracking-[-0.04em] text-white/95">
-          {timeStr}
-        </div>
-
-        <div className="mt-8 flex items-center gap-3.5">
-          <div className="tvos-glass-pill rounded-2xl px-5 py-2.5">
-            <div className="text-[11px] uppercase tracking-widest text-white/60">Garut</div>
-            <div className="tabular-clock text-lg font-semibold mt-0.5">
-              {weather.temp}° {weather.label}
-            </div>
-          </div>
-          <div className="tvos-glass-pill rounded-2xl px-5 py-2.5">
-            <div className="text-[11px] uppercase tracking-widest text-white/60">Terbit</div>
-            <div className="tabular-clock text-lg font-semibold mt-0.5">{weather.sunrise} WIB</div>
-          </div>
+      {/* Lapisan 10: Jam besar di belakang objek depan (depth occlusion) */}
+      <div className="pointer-events-none absolute inset-x-0 top-[21%] z-10 flex justify-center">
+        <div className="tabular-clock text-[11rem] leading-[0.88] font-extrabold tracking-[-0.02em] text-white drop-shadow-[0_10px_34px_rgba(0,0,0,0.45)]">
+          {lockTimeStr}
         </div>
       </div>
 
-      <div className="z-10 text-xs uppercase tracking-widest text-white/65">
-        Tekan OK pada remote untuk membuka
+      {/* Lapisan 20: Siluet objek depan yang menutupi bagian bawah jam */}
+      {depthMask && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 1920 1080"
+          preserveAspectRatio="xMidYMid slice"
+          className="absolute inset-0 z-20 w-full h-full pointer-events-none"
+        >
+          {depthMask.paths.map((layer, i) => (
+            <path key={i} d={layer.d} fill={layer.fill} />
+          ))}
+        </svg>
+      )}
+
+      <div className="absolute inset-0 z-20 tv-lock-vignette pointer-events-none opacity-65" />
+
+      {/* Lapisan 30: Tanggal di atas, pill cuaca & matahari terbit, dan petunjuk bawah */}
+      <div className="text-center z-30 pt-1">
+        <p className="text-lg font-bold text-white/95 capitalize tracking-[0.01em] drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
+          {dateStr}
+        </p>
       </div>
+
+      <div className="relative z-30 mt-28 flex items-center gap-3">
+        <div className="tv-pill rounded-2xl px-4 py-2 min-w-[144px]">
+          <div className="text-[10px] uppercase tracking-wider font-bold text-white/70">
+            {weather.city}
+          </div>
+          <div className="tabular-clock text-sm font-bold text-white mt-0.5 flex items-center gap-1.5">
+            <span>{weather.temp}°</span>
+            <span>{weather.label}</span>
+          </div>
+        </div>
+
+        <div className="tv-pill rounded-2xl px-4 py-2 min-w-[132px]">
+          <div className="text-[10px] uppercase tracking-wider font-bold text-white/70">
+            Terbit
+          </div>
+          <div className="tabular-clock text-sm font-bold text-white mt-0.5">
+            {weather.sunrise} WIB
+          </div>
+        </div>
+      </div>
+
+      <p className="z-30 text-xs font-semibold text-white/75 drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
+        Tekan OK untuk membuka
+      </p>
     </div>
   );
 });

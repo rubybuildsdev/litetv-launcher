@@ -1,32 +1,42 @@
-# React + TypeScript + Vite
+# TV Keluarga (`tv-launcher`)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Peluncur (launcher) **Android TV** yang ringan, bersih, dan ramah remote D-pad, dibangun dengan **React 19 + TypeScript + Vite + Tailwind CSS v4** dan dibungkus **Capacitor 8** (`com.ruby.tvlauncher`).
 
-Currently, two official plugins are available:
+## Fitur Utama
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Beranda Minimalis (Dock-Only)**: Jam & tanggal real-time mengikuti sistem TV, cuaca live (`open-meteo.com`) dengan pilihan kota Indonesia di Setelan, serta Dock kartu `16:9` dengan logo/banner terpusat.
+- **Semua Aplikasi**: Menampilkan seluruh aplikasi terpasang (`LEANBACK_LAUNCHER` & `LAUNCHER`) melalui native `TvBridgePlugin`, termasuk dukungan TV Banner `16:9` (WebP) dan auto-refresh saat kembali ke launcher.
+- **Mode Jam (Screensaver)**: Aktif otomatis setelah 3 menit idle atau manual dari Setelan, memakai font bundled **Figtree** dan efek kedalaman (*depth occlusion*) pada wallpaper lockscreen bawaan.
+- **Tampilan & Setelan**: Pemilih wallpaper Beranda & Mode Jam satu baris horizontal, pilihan **Kota Cuaca**, dan toggle opsional **Efek Kaca (Blur)** (default mati agar mulus 60fps di Android TV 11 ber-RAM terbatas).
 
-## React Compiler
+## Kontrol Remote TV (D-Pad)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **`←` `↑` `↓` `→`**: Navigasi antar tab, kartu Dock, grid aplikasi, dan panel Setelan.
+- **`OK` / `Enter`**: Membuka aplikasi, memilih wallpaper, atau mengganti setelan.
+- **Tahan `OK` (`550ms`)**: Mengatur posisi/hapus aplikasi favorit di Dock (`Geser Kiri`, `Geser Kanan`, `Hapus`), atau menyematkan/melepas aplikasi di tab **Aplikasi**.
+- **`Back`**: Kembali ke Beranda atau menutup modal/Mode Jam.
 
-## Expanding the Oxlint configuration
+## Pengembangan & Build
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+```bash
+# Jalankan preview web (dev)
+npm run dev
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+# Cek lint (Oxlint)
+npm run lint
+
+# Build web produksi ke dist/
+npm run build
+
+# Sinkronkan hasil build ke proyek Android
+npx cap sync android
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Setelah `npx cap sync android`, buka folder `android/` di **Android Studio** (atau jalankan Gradle wrapper) untuk membuat APK.
+
+## Menambah Wallpaper Sendiri
+
+Taruh file `.svg`, `.png`, `.jpg`, `.jpeg`, atau `.webp` ke folder berikut—aplikasi akan memuatnya otomatis:
+
+- Wallpaper Beranda: `src/assets/wallpapers/home/`
+- Wallpaper Mode Jam: `src/assets/wallpapers/lockscreen/`
