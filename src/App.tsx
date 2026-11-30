@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AppTileVisual, PinStarIcon, TopBarIcon } from './components/AppIcons';
+import { AppTileVisual, PinStarIcon, TopBarIcon, pickFocusGlow, pickTileBg } from './components/AppIcons';
 import { HomeClockBlock, LockClockScreen } from './components/Clock';
 import { FavoritePickerModal } from './components/FavoritePickerModal';
 import { SettingsDrawer } from './components/SettingsDrawer';
@@ -126,29 +126,6 @@ async function resolveDeviceGeo(): Promise<GeoLocation> {
   }
 
   return cached ?? getFallbackGeo();
-}
-
-function pickTileBg(pkg: string, hasBanner?: boolean): string {
-  if (hasBanner) return 'bg-[#0f172a]';
-  const k = pkg.toLowerCase();
-  if (k === '__live_tv__') return 'bg-gradient-to-br from-[#2563eb] to-[#1e3a8a]';
-  if (k.includes('youtube')) return 'bg-white';
-  if (k.includes('vending')) return 'bg-white';
-  if (k.includes('bstar') || k.includes('bili')) return 'bg-gradient-to-br from-[#0284c7] to-[#075985]';
-  if (k.includes('vlc')) return 'bg-gradient-to-br from-[#ea580c] to-[#9a3412]';
-  if (k.includes('netflix')) return 'bg-[#141414]';
-  return 'bg-gradient-to-br from-[#1e293b] to-[#0f172a]';
-}
-
-function pickFocusGlow(pkg: string): string {
-  const k = pkg.toLowerCase();
-  if (k === '__live_tv__') return 'rgba(59, 130, 246, 0.52)';
-  if (k.includes('youtube')) return 'rgba(239, 68, 68, 0.52)';
-  if (k.includes('bstar') || k.includes('bili')) return 'rgba(14, 165, 233, 0.52)';
-  if (k.includes('vlc')) return 'rgba(249, 115, 22, 0.52)';
-  if (k.includes('vending')) return 'rgba(16, 185, 129, 0.48)';
-  if (k.includes('netflix')) return 'rgba(220, 38, 38, 0.5)';
-  return 'rgba(148, 163, 184, 0.42)';
 }
 
 function weatherCodeToLabel(code: number): string {

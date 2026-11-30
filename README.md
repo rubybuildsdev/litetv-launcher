@@ -4,10 +4,10 @@ Peluncur (launcher) **Android TV** yang ringan, bersih, dan ramah remote D-pad, 
 
 ## Fitur Utama
 
-- **Beranda Minimalis (Dock-Only)**: Jam & tanggal real-time mengikuti sistem TV, cuaca live (`open-meteo.com`) dengan pilihan kota Indonesia di Setelan, serta Dock kartu `16:9` dengan logo/banner terpusat.
-- **Semua Aplikasi**: Menampilkan seluruh aplikasi terpasang (`LEANBACK_LAUNCHER` & `LAUNCHER`) melalui native `TvBridgePlugin`, termasuk dukungan TV Banner `16:9` (WebP) dan auto-refresh saat kembali ke launcher.
+- **Beranda Minimalis (Dock-Only)**: Jam & tanggal real-time mengikuti sistem TV, cuaca live (`open-meteo.com`) dengan deteksi lokasi otomatis, serta Dock kartu `16:9` dengan logo/banner terpusat.
+- **Semua Aplikasi**: Menampilkan seluruh aplikasi terpasang (`LEANBACK_LAUNCHER` & `LAUNCHER`) melalui native `TvBridgePlugin`, termasuk dukungan TV Banner `16:9` (WebP) dengan cache native dan auto-refresh saat kembali ke launcher.
 - **Mode Jam (Screensaver)**: Aktif otomatis setelah 3 menit idle atau manual dari Setelan, memakai font bundled **Figtree** dan efek kedalaman (*depth occlusion*) pada wallpaper lockscreen bawaan.
-- **Tampilan & Setelan**: Pemilih wallpaper Beranda & Mode Jam satu baris horizontal, pilihan **Kota Cuaca**, dan toggle opsional **Efek Kaca (Blur)** (default mati agar mulus 60fps di Android TV 11 ber-RAM terbatas).
+- **Tampilan & Setelan**: Pemilih wallpaper Beranda & Mode Jam satu baris horizontal, toggle **Tema Tampilan** (Gelap / Terang), pintasan **Mode Jam Sekarang**, dan akses langsung **Setelan Android TV**—seluruh permukaan dirancang tanpa `backdrop-filter: blur` agar tetap mulus 60fps di Android TV 11 ber-RAM terbatas.
 
 ## Kontrol Remote TV (D-Pad)
 

@@ -27,11 +27,11 @@ Launcher ruang keluarga bergaya lapang (Dock-only) yang dioptimalkan khusus untu
 
 ## Capabilities and Constraints
 
-- **Tab Beranda**: Jam besar (`tabular-nums`), tanggal (`hari, tanggal bulan`), dan cuaca Garut mengambang bebas di atas wallpaper, dengan Dock `16:9` bersih di bagian bawah (kartu logo/banner terpusat + label hanya di bawah kartu yang aktif).
+- **Tab Beranda**: Jam besar (`tabular-nums`), tanggal (`hari, tanggal bulan`), dan cuaca lokal mengambang bebas di atas wallpaper, dengan Dock `16:9` bersih di bagian bawah (kartu logo/banner terpusat + label hanya di bawah kartu yang aktif).
 - **Tab Aplikasi**: Grid aplikasi terpasang (`getInstalledApps()`) mendukung Android TV Banner (`isBanner`) dan ikon standar dengan penanda favorit Dock.
 - **Manajemen Favorit Dock**: Tambah/hapus melalui tombol `+` atau tahan OK (`550ms`) pada item Dock (Geser Kiri, Geser Kanan, Hapus dari Dock).
-- **Akses Sistem TV**: Shortcut `Input`, `Wi-Fi`, dan `Setelan` (Wallpaper Beranda, Wallpaper Mode Jam, Mode Jam Sekarang, Setelan Sistem Android TV).
-- **Mode Jam / Screensaver**: Otomatis aktif setelah 3 menit idle; menampilkan tanggal, jam besar di tengah, cuaca Garut, waktu terbit, dan satu teks ringkas `"Tekan OK untuk membuka"`.
+- **Akses Sistem & Tema TV**: Shortcut `Input`, `Wi-Fi`, dan `Setelan` (Wallpaper Beranda, Wallpaper Mode Jam, **Tema Tampilan Gelap & Terang (`tv-light`)**, Mode Jam Sekarang, Setelan Sistem Android TV).
+- **Mode Jam / Screensaver**: Otomatis aktif setelah 3 menit idle; menampilkan tanggal, jam besar (`11rem`, Figtree) di tengah dengan *depth occlusion*, cuaca lokal, waktu terbit, dan satu teks ringkas `"Tekan OK untuk membuka"`.
 
 ## Brand Commitments
 
@@ -41,5 +41,5 @@ Launcher ruang keluarga bergaya lapang (Dock-only) yang dioptimalkan khusus untu
 ## Product Principles
 
 1. **Bersih & Lapang**: Tanpa bento ramai dan tanpa bar petunjuk berlebihan; biarkan wallpaper, jam, dan logo aplikasi berbicara.
-2. **Standar Android TV Asli**: Prioritaskan TV Banner `16:9` bawaan aplikasi di Toshiba Android TV 11 dengan fallback logo brand yang tegas.
-3. **Ringan untuk TV 11**: Asset WebP terkompresi, `Bitmap.recycle()`, dan transisi GPU `transform` saja.
+2. **Standar Android TV Asli**: Prioritaskan TV Banner `16:9` bawaan aplikasi di Toshiba Android TV 11 dengan fallback visual yang konsisten.
+3. **Ringan untuk TV 11**: Asset WebP terkompresi dengan cache native, `Bitmap.recycle()`, dan transisi GPU `transform` saja.
