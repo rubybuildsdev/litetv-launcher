@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AppTileVisual, PinStarIcon, TopBarIcon, pickFocusGlow, pickTileBg } from './components/AppIcons';
+import { AppGrid } from './components/AppGrid';
+import { pickFocusGlow, pickTileBg } from './components/AppIcons';
 import { HomeClockBlock, LockClockScreen } from './components/Clock';
+import { Dock } from './components/Dock';
 import { FavoritePickerModal } from './components/FavoritePickerModal';
 import { SettingsDrawer } from './components/SettingsDrawer';
+import { TopNav } from './components/TopNav';
 import {
   getInstalledApps,
   launchPackage,
@@ -11,11 +14,13 @@ import {
 } from './nativeBridge';
 import {
   SYSTEM_ACTIONS,
+  type DockActionId,
+  type DockActionOption,
   type DockEntry,
   type InstalledApp,
   type SettingsSection,
   type TabId,
-  type TopNavId,
+  type TopNavItem,
   type WallpaperTarget,
   type WeatherInfo,
   type Zone,
@@ -32,7 +37,7 @@ const DEFAULT_FAVORITE_KEYS = [
   'android.vending',
 ];
 
-const TOP_NAV: { id: TopNavId; label: string; kind: 'tab' | 'icon' }[] = [
+const TOP_NAV: readonly TopNavItem[] = [
   { id: 'beranda', label: 'Beranda', kind: 'tab' },
   { id: 'aplikasi', label: 'Aplikasi', kind: 'tab' },
   { id: 'input', label: 'Input', kind: 'icon' },
@@ -137,7 +142,52 @@ function weatherCodeToLabel(code: number): string {
   return 'Badai Petir';
 }
 
-type DockActionId = 'moveLeft' | 'moveRight' | 'unpin' | 'close';
+type GridNavResult =
+  | { kind: 'move'; nextIndex: number }
+  | { kind: 'exit-top' }
+  | { kind: 'none' };
+
+function moveGridIndex(
+  currentIdx: number,
+  total: number,
+  cols: number,
+  key: string,
+  allowVertical: boolean
+): GridNavResult {
+  if (total <= 0) return { kind: 'none' };
+  const safeCols = Math.max(cols, 1);
+  if (key === 'ArrowRight') {
+    return { kind: 'move', nextIndex: Math.min(currentIdx + 1, total - 1) };
+  }
+  if (key === 'ArrowLeft') {
+    return { kind: 'move', nextIndex: Math.max(currentIdx - 1, 0) };
+  }
+  if (key === 'ArrowUp') {
+    if (currentIdx < safeCols) {
+      return { kind: 'exit-top' };
+    }
+    return { kind: 'move', nextIndex: currentIdx - safeCols };
+  }
+  if (allowVertical && key === 'ArrowDown') {
+    return { kind: 'move', nextIndex: Math.min(currentIdx + safeCols, total - 1) };
+  }
+  return { kind: 'none' };
+}
+
+function detectLowRamDevice(): boolean {
+  try {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) {
+      return true;
+    }
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return true;
+    }
+  } catch {
+    // Abaikan jika API tidak tersedia
+  }
+  return false;
+}
 
 export default function App() {
   const [weather, setWeather] = useState<WeatherInfo>(() => ({
@@ -167,6 +217,10 @@ export default function App() {
   const [appGridIdx, setAppGridIdx] = useState(0);
   const [isIdle, setIsIdle] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [longPressTarget, setLongPressTarget] = useState<{
+    surface: 'dock' | 'grid';
+    index: number;
+  } | null>(null);
 
   const [homeWpId, setHomeWpId] = useState<string>(
     () => localStorage.getItem('tv_home_wp_vec') || WALLPAPERS[0]?.id || ''
@@ -186,6 +240,13 @@ export default function App() {
       localStorage.setItem('tv_theme_mode', next);
       return next;
     });
+  }, []);
+
+  const selectTab = useCallback((tab: TabId) => {
+    if (tab === 'aplikasi') {
+      setAppGridIdx(0);
+    }
+    setActiveTab(tab);
   }, []);
 
   const [dockActionTarget, setDockActionTarget] = useState<{
@@ -327,7 +388,7 @@ export default function App() {
   const safeDockIdx = Math.min(dockIdx, Math.max(dockItems.length - 1, 0));
   const safeAppGridIdx = Math.min(appGridIdx, Math.max(allAppsList.length - 1, 0));
 
-  const dockActionOptions = useMemo<{ id: DockActionId; label: string; disabled?: boolean }[]>(() => {
+  const dockActionOptions = useMemo<DockActionOption[]>(() => {
     if (!dockActionTarget) return [];
     const pinnedPos = activeFavoritePkgs.indexOf(dockActionTarget.packageName);
     return [
@@ -566,6 +627,7 @@ export default function App() {
         clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = null;
       }
+      setLongPressTarget(null);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -635,19 +697,18 @@ export default function App() {
           setShowFavPicker(false);
           return;
         }
-        const total = curAllAppsList.length;
-        if (key === 'ArrowRight') {
+        const pickerMove = moveGridIndex(
+          curPickerIdx,
+          curAllAppsList.length,
+          PICKER_COLS,
+          key,
+          true
+        );
+        if (pickerMove.kind === 'move') {
           e.preventDefault();
-          setPickerIdx((prev) => Math.min(prev + 1, total - 1));
-        } else if (key === 'ArrowLeft') {
+          setPickerIdx(pickerMove.nextIndex);
+        } else if (pickerMove.kind === 'exit-top') {
           e.preventDefault();
-          setPickerIdx((prev) => Math.max(prev - 1, 0));
-        } else if (key === 'ArrowDown') {
-          e.preventDefault();
-          setPickerIdx((prev) => Math.min(prev + PICKER_COLS, total - 1));
-        } else if (key === 'ArrowUp') {
-          e.preventDefault();
-          setPickerIdx((prev) => Math.max(prev - PICKER_COLS, 0));
         } else if (isOk) {
           e.preventDefault();
           const target = curAllAppsList[curPickerIdx];
@@ -738,14 +799,14 @@ export default function App() {
           e.preventDefault();
           const next = Math.min(curTopIdx + 1, TOP_NAV.length - 1);
           setTopIdx(next);
-          if (TOP_NAV[next].id === 'beranda') setActiveTab('beranda');
-          if (TOP_NAV[next].id === 'aplikasi') setActiveTab('aplikasi');
+          if (TOP_NAV[next].id === 'beranda') selectTab('beranda');
+          if (TOP_NAV[next].id === 'aplikasi') selectTab('aplikasi');
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
           const prev = Math.max(curTopIdx - 1, 0);
           setTopIdx(prev);
-          if (TOP_NAV[prev].id === 'beranda') setActiveTab('beranda');
-          if (TOP_NAV[prev].id === 'aplikasi') setActiveTab('aplikasi');
+          if (TOP_NAV[prev].id === 'beranda') selectTab('beranda');
+          if (TOP_NAV[prev].id === 'aplikasi') selectTab('aplikasi');
         } else if (key === 'ArrowDown') {
           e.preventDefault();
           setZone('content');
@@ -753,10 +814,10 @@ export default function App() {
           e.preventDefault();
           const nav = TOP_NAV[curTopIdx];
           if (nav.id === 'beranda') {
-            setActiveTab('beranda');
+            selectTab('beranda');
             setZone('content');
           } else if (nav.id === 'aplikasi') {
-            setActiveTab('aplikasi');
+            selectTab('aplikasi');
             setZone('content');
           } else if (nav.id === 'settings') {
             setPendingWpId(null);
@@ -775,28 +836,47 @@ export default function App() {
         return;
       }
 
-      if (curActiveTab === 'beranda') {
-        if (key === 'ArrowRight') {
-          e.preventDefault();
-          setDockIdx(Math.min(curSafeDockIdx + 1, curDockItems.length - 1));
-        } else if (key === 'ArrowLeft') {
-          e.preventDefault();
-          setDockIdx(Math.max(curSafeDockIdx - 1, 0));
-        } else if (key === 'ArrowUp') {
-          e.preventDefault();
-          setTopIdx(0);
-          setZone('top');
-        } else if (isOk) {
-          e.preventDefault();
-          if (e.repeat) return;
+      const isDock = curActiveTab === 'beranda';
+      const navResult = moveGridIndex(
+        isDock ? curSafeDockIdx : curSafeAppGridIdx,
+        isDock ? curDockItems.length : curAllAppsList.length,
+        isDock ? Math.max(curDockItems.length, 1) : APP_GRID_COLS,
+        key,
+        !isDock
+      );
+
+      if (navResult.kind === 'move') {
+        e.preventDefault();
+        if (isDock) {
+          setDockIdx(navResult.nextIndex);
+        } else {
+          setAppGridIdx(navResult.nextIndex);
+        }
+        return;
+      }
+
+      if (navResult.kind === 'exit-top') {
+        e.preventDefault();
+        setTopIdx(isDock ? 0 : 1);
+        setZone('top');
+        return;
+      }
+
+      if (isOk) {
+        e.preventDefault();
+        if (e.repeat) return;
+
+        if (isDock) {
           const item = curDockItems[curSafeDockIdx];
           if (!item) return;
 
           if (!item.isLiveTv && !item.isAddBtn) {
             longPressTriggeredRef.current = false;
             clearLongPress();
+            setLongPressTarget({ surface: 'dock', index: curSafeDockIdx });
             longPressTimerRef.current = setTimeout(() => {
               longPressTriggeredRef.current = true;
+              setLongPressTarget(null);
               setDockActionIdx(2);
               setDockActionTarget({ packageName: item.packageName, name: item.name });
             }, LONG_PRESS_MS);
@@ -808,47 +888,27 @@ export default function App() {
               void launchPackage(item.packageName);
             }
           }
-        }
-      } else {
-        const total = curAllAppsList.length;
-        if (key === 'ArrowRight') {
-          e.preventDefault();
-          setAppGridIdx(Math.min(curSafeAppGridIdx + 1, total - 1));
-        } else if (key === 'ArrowLeft') {
-          e.preventDefault();
-          setAppGridIdx(Math.max(curSafeAppGridIdx - 1, 0));
-        } else if (key === 'ArrowDown') {
-          e.preventDefault();
-          setAppGridIdx(Math.min(curSafeAppGridIdx + APP_GRID_COLS, total - 1));
-        } else if (key === 'ArrowUp') {
-          e.preventDefault();
-          if (curSafeAppGridIdx < APP_GRID_COLS) {
-            setTopIdx(1);
-            setZone('top');
-          } else {
-            setAppGridIdx(curSafeAppGridIdx - APP_GRID_COLS);
-          }
-        } else if (isOk) {
-          e.preventDefault();
-          if (e.repeat) return;
+        } else {
           const target = curAllAppsList[curSafeAppGridIdx];
           if (!target) return;
 
           longPressTriggeredRef.current = false;
           clearLongPress();
+          setLongPressTarget({ surface: 'grid', index: curSafeAppGridIdx });
           longPressTimerRef.current = setTimeout(() => {
             longPressTriggeredRef.current = true;
+            setLongPressTarget(null);
             const added = keyStateRef.current.toggleFavoritePkg(target.packageName);
             keyStateRef.current.showToast(
               added ? `${target.name} disematkan` : `${target.name} dihapus`
             );
           }, LONG_PRESS_MS);
-        } else if (isBack) {
-          e.preventDefault();
-          setActiveTab('beranda');
-          setTopIdx(0);
-          setZone('content');
         }
+      } else if (!isDock && isBack) {
+        e.preventDefault();
+        selectTab('beranda');
+        setTopIdx(0);
+        setZone('content');
       }
     };
 
@@ -907,6 +967,65 @@ export default function App() {
     };
   }, []);
 
+  const isLowRamDevice = useMemo(() => detectLowRamDevice(), []);
+
+  const handleTopSelectTab = useCallback(
+    (idx: number, tab: TabId) => {
+      setTopIdx(idx);
+      selectTab(tab);
+      setZone('top');
+    },
+    [selectTab]
+  );
+
+  const handleTopOpenSettings = useCallback((idx: number) => {
+    setTopIdx(idx);
+    setDockActionTarget(null);
+    setShowFavPicker(false);
+    setPendingWpId(null);
+    setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
+    setSettingsIdx(0);
+    setShowSettings(true);
+  }, []);
+
+  const handleTopOpenSystem = useCallback((idx: number, target: 'input' | 'wifi') => {
+    setTopIdx(idx);
+    void openTvSystem(target);
+  }, []);
+
+  const handleDockItemClick = useCallback(
+    (idx: number, item: DockEntry) => {
+      setDockIdx(idx);
+      if (item.isAddBtn) {
+        openFavoritePicker();
+      } else {
+        void launchPackage(item.packageName);
+      }
+    },
+    [openFavoritePicker]
+  );
+
+  const handleDockItemContextMenu = useCallback((idx: number, item: DockEntry) => {
+    setDockIdx(idx);
+    setDockActionIdx(2);
+    setDockActionTarget({
+      packageName: item.packageName,
+      name: item.name,
+    });
+  }, []);
+
+  const handleGridLaunchApp = useCallback((packageName: string) => {
+    void launchPackage(packageName);
+  }, []);
+
+  const handleGridTogglePinApp = useCallback(
+    (app: InstalledApp) => {
+      const added = toggleFavoritePkg(app.packageName);
+      showToast(added ? `${app.name} disematkan` : `${app.name} dihapus`);
+    },
+    [toggleFavoritePkg, showToast]
+  );
+
   if (isIdle) {
     return (
       <LockClockScreen
@@ -926,13 +1045,19 @@ export default function App() {
   const focusedAmbientGlow = focusedPkg ? pickFocusGlow(focusedPkg) : 'rgba(59, 130, 246, 0.35)';
 
   const parallaxX = activeTab === 'beranda' ? Math.max(Math.min((safeDockIdx - 2) * -4, 12), -12) : 0;
+  const hasOverlay = showSettings || showFavPicker || Boolean(dockActionTarget);
+  const topFocusedIdx = !hasOverlay && zone === 'top' ? topIdx : null;
+  const dockFocusedIdx = !hasOverlay && zone === 'content' && activeTab === 'beranda' ? safeDockIdx : null;
+  const gridFocusedIdx = !hasOverlay && zone === 'content' && activeTab === 'aplikasi' ? safeAppGridIdx : null;
+  const dockLongPressIdx = longPressTarget?.surface === 'dock' ? longPressTarget.index : null;
+  const gridLongPressIdx = longPressTarget?.surface === 'grid' ? longPressTarget.index : null;
 
   return (
     <div
       style={{ backgroundColor: 'var(--tv-canvas)', color: 'var(--tv-text)' }}
       className={`relative h-screen w-screen overflow-hidden px-10 pt-6 pb-6 flex flex-col justify-between select-none ${
         theme === 'light' ? 'tv-light' : ''
-      }`}
+      } ${isLowRamDevice ? 'tv-low-ram' : ''}`}
     >
       {activeHomeWp && (
         <img
@@ -959,267 +1084,58 @@ export default function App() {
       <div className="absolute inset-0 tv-cinema-vignette pointer-events-none" />
 
       {/* Top Navigation */}
-      <header className="relative z-10 w-full max-w-6xl mx-auto flex items-center justify-between shrink-0">
-        <nav aria-label="Navigasi Utama" className="flex items-center gap-1.5">
-          {TOP_NAV.slice(0, 2).map((item, idx) => {
-            const isFocused =
-              !showSettings && !showFavPicker && !dockActionTarget && zone === 'top' && topIdx === idx;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setTopIdx(idx);
-                  setActiveTab(item.id as TabId);
-                  setZone('top');
-                }}
-                className={`tv-nav-btn rounded-full px-4 py-1.5 text-sm font-medium ${
-                  isFocused
-                    ? 'tv-nav-focused'
-                    : isActive
-                      ? 'tv-pill-active'
-                      : 'text-white/80 hover:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex items-center gap-2">
-          {TOP_NAV.slice(2).map((item, i) => {
-            const idx = i + 2;
-            const isFocused =
-              !showSettings && !showFavPicker && !dockActionTarget && zone === 'top' && topIdx === idx;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-label={item.label}
-                title={item.label}
-                onClick={() => {
-                  setTopIdx(idx);
-                  if (item.id === 'settings') {
-                    setDockActionTarget(null);
-                    setShowFavPicker(false);
-                    setPendingWpId(null);
-                    setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
-                    setSettingsIdx(0);
-                    setShowSettings(true);
-                  } else {
-                    void openTvSystem(item.id as 'input' | 'wifi');
-                  }
-                }}
-                className={`tv-nav-btn h-9 rounded-full px-3 flex items-center gap-1.5 ${
-                  isFocused ? 'tv-nav-focused' : 'tv-pill'
-                }`}
-              >
-                <TopBarIcon id={item.id as 'input' | 'wifi' | 'settings'} />
-                <span className="text-xs font-medium">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </header>
+      <TopNav
+        items={TOP_NAV}
+        activeTab={activeTab}
+        focusedIdx={topFocusedIdx}
+        onSelectTab={handleTopSelectTab}
+        onOpenSettings={handleTopOpenSettings}
+        onOpenSystem={handleTopOpenSystem}
+      />
 
       {/* Main Surface */}
       {activeTab === 'beranda' ? (
         <div key="beranda" className="tv-view-enter relative z-10 flex-1 flex flex-col justify-between min-h-0">
           <HomeClockBlock weather={weather} />
 
-          <section aria-label="Aplikasi Favorit" className="relative z-10 w-full max-w-6xl mx-auto shrink-0">
-            {dockActionTarget && (
-              <div className="mb-2.5 tv-drawer-panel rounded-xl px-4 py-2 flex items-center justify-between gap-3">
-                <span className="text-sm font-semibold text-white truncate">
-                  {dockActionTarget.name}
-                </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  {dockActionOptions.map((opt, idx) => {
-                    const focused = dockActionIdx === idx;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={opt.disabled}
-                        onClick={() => executeDockAction(opt.id)}
-                        className={`tv-nav-btn rounded-full px-3 py-1 text-xs font-semibold ${
-                          opt.disabled
-                            ? 'bg-white/5 text-white/30 cursor-not-allowed'
-                            : focused
-                              ? 'tv-nav-focused'
-                              : opt.id === 'unpin'
-                                ? 'bg-red-500/20 border border-red-400/40 text-red-200'
-                                : 'tv-pill text-white'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="tv-tray rounded-[22px] px-3 py-1.5">
-              <div
-                ref={dockScrollRef}
-                className="flex items-center gap-3.5 overflow-x-auto no-scrollbar px-3 pt-3 pb-2"
-              >
-                {dockItems.map((item, idx) => {
-                  const isFocused =
-                    !showSettings &&
-                    !showFavPicker &&
-                    !dockActionTarget &&
-                    zone === 'content' &&
-                    safeDockIdx === idx;
-                  const canManage = !item.isLiveTv && !item.isAddBtn;
-
-                  return (
-                    <div
-                      key={item.id}
-                      ref={(el) => {
-                        dockItemRefs.current[idx] = el;
-                      }}
-                      className="relative flex flex-col items-center shrink-0"
-                    >
-                      <button
-                        type="button"
-                        aria-label={item.name}
-                        onClick={() => {
-                          setDockIdx(idx);
-                          if (item.isAddBtn) {
-                            openFavoritePicker();
-                          } else {
-                            void launchPackage(item.packageName);
-                          }
-                        }}
-                        onContextMenu={(ev) => {
-                          if (!canManage) return;
-                          ev.preventDefault();
-                          setDockIdx(idx);
-                          setDockActionIdx(2);
-                          setDockActionTarget({
-                            packageName: item.packageName,
-                            name: item.name,
-                          });
-                        }}
-                        style={{
-                          backgroundColor: item.isAddBtn ? 'var(--tv-surface-subtle)' : undefined,
-                          color: item.isAddBtn ? 'var(--tv-text)' : undefined,
-                        }}
-                        className={`tv-card h-[76px] rounded-xl flex items-center justify-center ${
-                          item.isAddBtn ? 'w-[76px]' : 'aspect-video'
-                        } ${item.isAddBtn ? '' : item.tileBg} ${
-                          isFocused ? 'tv-card-focused' : 'opacity-90'
-                        }`}
-                      >
-                        {item.isAddBtn ? (
-                          <span className="text-2xl font-light leading-none">+</span>
-                        ) : (
-                          <AppTileVisual
-                            packageName={item.packageName}
-                            icon={item.icon}
-                            isBanner={item.isBanner}
-                            name={item.name}
-                            variant="dock"
-                          />
-                        )}
-                      </button>
-
-                      <span
-                        className={`mt-1.5 text-xs font-medium text-[var(--tv-text)] max-w-[130px] truncate transition-opacity duration-150 ${
-                          isFocused ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                        }`}
-                      >
-                        {item.name}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
+          <Dock
+            dockItems={dockItems}
+            focusedIdx={dockFocusedIdx}
+            longPressIdx={dockLongPressIdx}
+            dockActionTarget={dockActionTarget}
+            dockActionOptions={dockActionOptions}
+            dockActionIdx={dockActionIdx}
+            dockScrollRef={dockScrollRef}
+            dockItemRefs={dockItemRefs}
+            onExecuteDockAction={executeDockAction}
+            onItemClick={handleDockItemClick}
+            onItemContextMenu={handleDockItemContextMenu}
+          />
         </div>
       ) : (
-        <main key="aplikasi" className="tv-view-enter relative z-10 w-full max-w-6xl mx-auto flex-1 mt-4 flex flex-col min-h-0">
-          <div className="flex items-center justify-between mb-3 shrink-0">
-            <h1 className="text-base font-semibold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.4)]">
-              Semua Aplikasi ({allAppsList.length})
-            </h1>
-            <span className="text-xs text-white/75">
-              {activeFavoritePkgs.length} di Dock
-            </span>
-          </div>
-
-          <div className="flex-1 overflow-y-auto no-scrollbar -mx-2 px-2 pt-1.5 pb-3">
-            <div className="grid grid-cols-5 gap-4">
-              {allAppsList.map((app, idx) => {
-                const isFocused =
-                  !showSettings &&
-                  !showFavPicker &&
-                  zone === 'content' &&
-                  safeAppGridIdx === idx;
-                const isFav = activeFavoritePkgs.includes(app.packageName);
-                const tileBg = pickTileBg(app.packageName, app.isBanner);
-
-                return (
-                  <div
-                    key={`${app.packageName}-${idx}`}
-                    ref={(el) => {
-                      appCardRefs.current[idx] = el;
-                    }}
-                    className="flex flex-col items-center scroll-my-3"
-                  >
-                    <button
-                      type="button"
-                      aria-label={app.name}
-                      onClick={() => void launchPackage(app.packageName)}
-                      onContextMenu={(ev) => {
-                        ev.preventDefault();
-                        const added = toggleFavoritePkg(app.packageName);
-                        showToast(
-                          added ? `${app.name} disematkan` : `${app.name} dihapus`
-                        );
-                      }}
-                      className={`tv-card relative aspect-video w-full rounded-xl flex items-center justify-center ${tileBg} ${
-                        isFocused ? 'tv-card-focused' : 'opacity-90'
-                      }`}
-                    >
-                      {isFav && (
-                        <span
-                          title="Di Dock"
-                          className="absolute top-2 right-2 z-10 w-5 h-5 rounded-full bg-amber-400 text-[#070a12] flex items-center justify-center shadow"
-                        >
-                          <PinStarIcon filled />
-                        </span>
-                      )}
-                      <AppTileVisual
-                        packageName={app.packageName}
-                        icon={app.icon}
-                        isBanner={app.isBanner}
-                        name={app.name}
-                        variant="grid"
-                      />
-                    </button>
-
-                    <span className="mt-1.5 text-xs font-medium text-white/90 max-w-[140px] truncate text-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]">
-                      {app.name}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </main>
+        <AppGrid
+          apps={allAppsList}
+          favoritePkgs={activeFavoritePkgs}
+          focusedIdx={gridFocusedIdx}
+          longPressIdx={gridLongPressIdx}
+          appCardRefs={appCardRefs}
+          onLaunchApp={handleGridLaunchApp}
+          onTogglePinApp={handleGridTogglePinApp}
+        />
       )}
 
-      {toastMsg && (
-        <div className="fixed top-8 left-1/2 -translate-x-1/2 z-50 tv-drawer-panel rounded-full px-4 py-2 text-xs font-medium text-[var(--tv-text)]">
-          {toastMsg}
-        </div>
-      )}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="fixed top-8 left-1/2 -translate-x-1/2 z-50 pointer-events-none"
+      >
+        {toastMsg && (
+          <div className="tv-drawer-panel rounded-full px-4 py-2 text-xs font-medium text-[var(--tv-text)]">
+            {toastMsg}
+          </div>
+        )}
+      </div>
 
       {showFavPicker && (
         <FavoritePickerModal

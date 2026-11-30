@@ -26,6 +26,20 @@ export interface DockEntry {
   isAddBtn?: boolean;
 }
 
+export interface TopNavItem {
+  id: TopNavId;
+  label: string;
+  kind: 'tab' | 'icon';
+}
+
+export type DockActionId = 'moveLeft' | 'moveRight' | 'unpin' | 'close';
+
+export interface DockActionOption {
+  id: DockActionId;
+  label: string;
+  disabled?: boolean;
+}
+
 export type Zone = 'top' | 'content';
 export type TabId = 'beranda' | 'aplikasi';
 export type TopNavId = 'beranda' | 'aplikasi' | 'input' | 'wifi' | 'settings';

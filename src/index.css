@@ -184,6 +184,17 @@
     radial-gradient(ellipse 50% 45% at 76% 62%, rgba(99, 102, 241, 0.16) 0%, transparent 72%);
 }
 
+/* Matikan animasi ambient berulang di perangkat RAM rendah agar hemat GPU/compositor */
+.tv-low-ram .tv-aurora {
+  animation: none;
+  will-change: auto;
+  opacity: 0.65;
+}
+
+.tv-low-ram .tv-card-focused::after {
+  display: none;
+}
+
 .tv-view-enter {
   animation: tvViewEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -230,7 +241,7 @@
     );
 }
 
-/* Permukaan 3D konsisten di Dark & Light Mode (bevel atas + lip bawah + elevasi terarah) */
+/* Permukaan ringan dengan border + shadow tunggal untuk menekan repaint di Android TV 11 */
 .tv-pill {
   background: linear-gradient(
     165deg,
@@ -238,10 +249,8 @@
     rgba(16, 23, 39, 0.62) 55%,
     rgba(7, 11, 20, 0.8) 100%
   );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.35),
-    0 6px 16px rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   color: var(--tv-text);
 }
 
@@ -252,11 +261,8 @@
     #f1f5fb 58%,
     #e2e9f4 100%
   );
-  box-shadow:
-    inset 0 1.5px 0 #ffffff,
-    inset 0 -1px 0 rgba(15, 23, 42, 0.12),
-    0 6px 14px rgba(15, 23, 42, 0.1),
-    0 1px 2px rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.1);
 }
 
 .tv-pill-active {
@@ -265,10 +271,8 @@
     rgba(255, 255, 255, 0.24) 0%,
     rgba(255, 255, 255, 0.09) 100%
   );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
-    0 8px 20px rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32);
   color: var(--tv-text);
 }
 
@@ -279,10 +283,8 @@
     #eef3fa 60%,
     #dde6f3 100%
   );
-  box-shadow:
-    inset 0 1.5px 0 #ffffff,
-    inset 0 -1px 0 rgba(15, 23, 42, 0.14),
-    0 8px 18px rgba(15, 23, 42, 0.13);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.12);
 }
 
 .tv-tray {
@@ -292,10 +294,8 @@
     rgba(15, 22, 38, 0.56) 48%,
     rgba(7, 11, 20, 0.8) 100%
   );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.36),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.42),
-    0 20px 44px rgba(0, 0, 0, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.44);
 }
 
 .tv-light .tv-tray {
@@ -305,10 +305,8 @@
     rgba(238, 244, 252, 0.9) 55%,
     rgba(221, 230, 243, 0.94) 100%
   );
-  box-shadow:
-    inset 0 1.5px 0 #ffffff,
-    inset 0 -1.5px 0 rgba(15, 23, 42, 0.12),
-    0 18px 38px rgba(15, 23, 42, 0.14);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 14px 30px rgba(15, 23, 42, 0.13);
 }
 
 .tv-drawer-panel {
@@ -318,10 +316,8 @@
     #0b1120 60%,
     #070b15 100%
   );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
-    0 24px 60px rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62);
   color: var(--tv-text);
 }
 
@@ -332,18 +328,15 @@
     #f3f7fc 55%,
     #e6edf7 100%
   );
-  box-shadow:
-    inset 0 1.5px 0 #ffffff,
-    inset 0 -1.5px 0 rgba(15, 23, 42, 0.12),
-    0 24px 56px rgba(15, 23, 42, 0.22);
+  border-color: rgba(15, 23, 42, 0.12);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
 }
 
 .tv-nav-btn {
   transition:
-    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 180ms ease,
-    color 180ms ease,
-    box-shadow 240ms ease;
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
 .tv-nav-btn:hover,
@@ -351,9 +344,7 @@
   background: var(--tv-focus-bg) !important;
   color: var(--tv-focus-text) !important;
   transform: translate3d(0, -1px, 0) scale(1.03);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 8px 20px rgba(0, 0, 0, 0.26);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.24);
   z-index: 20;
 }
 
@@ -361,20 +352,13 @@
   position: relative;
   overflow: hidden;
   transition:
-    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 260ms ease,
-    opacity 200ms ease;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.26),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
-    0 6px 14px rgba(0, 0, 0, 0.26);
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms ease;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.24);
 }
 
 .tv-light .tv-card {
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1.5px 0 rgba(15, 23, 42, 0.14),
-    0 6px 14px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.11);
 }
 
 .tv-card:hover,
@@ -382,7 +366,7 @@
   transform: translate3d(0, -3px, 0) scale(1.05);
   box-shadow:
     0 0 0 2.5px var(--tv-focus-ring),
-    0 10px 20px rgba(0, 0, 0, 0.34);
+    0 8px 16px rgba(0, 0, 0, 0.3);
   opacity: 1 !important;
   z-index: 20;
 }
@@ -391,32 +375,25 @@
 .tv-light .tv-card-focused {
   box-shadow:
     0 0 0 2.5px var(--tv-focus-ring),
-    0 8px 16px rgba(15, 23, 42, 0.16);
+    0 6px 14px rgba(15, 23, 42, 0.15);
 }
 
 /* Thumbnail wallpaper di dalam strip horizontal memakai shadow ringkas agar tidak terpotong batas scroll */
 .tv-wp-card {
   position: relative;
   overflow: hidden;
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.25),
-    0 3px 8px rgba(0, 0, 0, 0.2);
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
 }
 
 .tv-light .tv-wp-card {
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    inset 0 -1px 0 rgba(15, 23, 42, 0.1),
-    0 3px 8px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.1);
 }
 
 .tv-wp-card:hover,
 .tv-wp-card-focused {
   transform: translate3d(0, -2px, 0) scale(1.04);
-  box-shadow:
-    0 0 0 2.5px var(--tv-focus-ring),
-    0 6px 12px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 0 0 2.5px var(--tv-focus-ring);
   z-index: 20;
 }
 
@@ -433,6 +410,21 @@
   );
   pointer-events: none;
   animation: tvSheenSweep 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes tvLongPressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.tv-longpress-bar {
+  transform-origin: left center;
+  animation: tvLongPressFill 550ms linear forwards;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
