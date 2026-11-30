@@ -1,50 +1,59 @@
 import type { RefObject } from 'react';
-import { SYSTEM_ACTIONS, type SettingsSection } from '../types';
+import { SYSTEM_ACTIONS, type SettingsSection, type WallpaperTarget } from '../types';
 import type { VectorWallpaper } from '../wallpapers';
-import { CheckIcon } from './AppIcons';
+
+const APPLY_OPTIONS: { id: WallpaperTarget; label: string }[] = [
+  { id: 'home', label: 'Beranda saja' },
+  { id: 'lock', label: 'Mode Jam saja' },
+  { id: 'both', label: 'Keduanya' },
+];
 
 interface SettingsDrawerProps {
-  homeWallpapers: VectorWallpaper[];
-  lockWallpapers: VectorWallpaper[];
+  wallpapers: VectorWallpaper[];
   homeWpId: string;
   lockWpId: string;
+  pendingWpId: string | null;
+  wpTargetIdx: number;
   glassBlur: boolean;
   weatherCity: string;
   settingsSection: SettingsSection;
   settingsIdx: number;
-  homeWpRefs: RefObject<(HTMLButtonElement | null)[]>;
-  lockWpRefs: RefObject<(HTMLButtonElement | null)[]>;
+  wpRefs: RefObject<(HTMLButtonElement | null)[]>;
   systemRefs: RefObject<(HTMLButtonElement | null)[]>;
-  onSelectHomeWp: (id: string) => void;
-  onSelectLockWp: (id: string) => void;
+  onSelectWallpaper: (id: string) => void;
+  onApplyWallpaper: (id: string, target: WallpaperTarget) => void;
+  onCancelPendingWp: () => void;
   onSystemAction: (id: 'weatherCity' | 'glassBlur' | 'screensaver' | 'settings') => void;
   onClose: () => void;
 }
 
 export function SettingsDrawer({
-  homeWallpapers,
-  lockWallpapers,
+  wallpapers,
   homeWpId,
   lockWpId,
+  pendingWpId,
+  wpTargetIdx,
   glassBlur,
   weatherCity,
   settingsSection,
   settingsIdx,
-  homeWpRefs,
-  lockWpRefs,
+  wpRefs,
   systemRefs,
-  onSelectHomeWp,
-  onSelectLockWp,
+  onSelectWallpaper,
+  onApplyWallpaper,
+  onCancelPendingWp,
   onSystemAction,
   onClose,
 }: SettingsDrawerProps) {
+  const pendingWp = pendingWpId ? wallpapers.find((w) => w.id === pendingWpId) : null;
+
   return (
     <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-end p-5">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Tampilan dan Setelan"
-        className="tv-drawer-panel w-[560px] h-full max-h-[calc(100vh-2.5rem)] rounded-2xl p-5 flex flex-col gap-4 overflow-y-auto no-scrollbar"
+        className="tv-drawer-panel w-[560px] h-full max-h-[calc(100vh-2.5rem)] rounded-2xl p-5 flex flex-col gap-5 overflow-y-auto no-scrollbar"
       >
         <div className="flex items-center justify-between shrink-0 border-b border-white/12 pb-3">
           <h2 className="text-base font-semibold tracking-tight text-white">
@@ -61,73 +70,32 @@ export function SettingsDrawer({
 
         <section className="shrink-0">
           <h3 className="text-xs font-semibold text-white/85 mb-2">
-            Wallpaper Beranda ({homeWallpapers.length})
+            Wallpaper ({wallpapers.length})
           </h3>
           <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar p-1.5">
-            {homeWallpapers.map((wp, idx) => {
-              const focused = settingsSection === 'homeWp' && settingsIdx === idx;
-              const active = homeWpId === wp.id;
-              return (
-                <button
-                  key={wp.id}
-                  type="button"
-                  ref={(el) => {
-                    homeWpRefs.current[idx] = el;
-                  }}
-                  onClick={() => onSelectHomeWp(wp.id)}
-                  className={`tv-card w-[120px] shrink-0 relative rounded-xl p-1.5 flex flex-col items-center gap-1.5 border ${
-                    focused
-                      ? 'tv-card-focused bg-white/18 border-white'
-                      : active
-                        ? 'bg-amber-400/12 border-amber-300/70'
-                        : 'bg-white/5 border-white/12'
-                  }`}
-                >
-                  <div className="relative w-full aspect-video rounded-lg overflow-hidden">
-                    <img
-                      src={wp.src}
-                      alt={wp.name}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-cover"
-                    />
-                    {active && (
-                      <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-400 text-[#070a12] flex items-center justify-center shadow">
-                        <CheckIcon />
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[11px] font-medium text-white/90 truncate w-full text-center px-0.5">
-                    {wp.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+            {wallpapers.map((wp, idx) => {
+              const focused = !pendingWp && settingsSection === 'wallpapers' && settingsIdx === idx;
+              const isHome = homeWpId === wp.id;
+              const isLock = lockWpId === wp.id;
+              const activeLabel =
+                isHome && isLock ? 'Beranda · Jam' : isHome ? 'Beranda' : isLock ? 'Jam' : null;
 
-        <section className="shrink-0">
-          <h3 className="text-xs font-semibold text-white/85 mb-2">
-            Wallpaper Mode Jam ({lockWallpapers.length})
-          </h3>
-          <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar p-1.5">
-            {lockWallpapers.map((wp, idx) => {
-              const focused = settingsSection === 'lockWp' && settingsIdx === idx;
-              const active = lockWpId === wp.id;
               return (
                 <button
                   key={wp.id}
                   type="button"
                   ref={(el) => {
-                    lockWpRefs.current[idx] = el;
+                    wpRefs.current[idx] = el;
                   }}
-                  onClick={() => onSelectLockWp(wp.id)}
-                  className={`tv-card w-[120px] shrink-0 relative rounded-xl p-1.5 flex flex-col items-center gap-1.5 border ${
+                  onClick={() => onSelectWallpaper(wp.id)}
+                  className={`tv-card w-[124px] shrink-0 relative rounded-xl p-1.5 flex flex-col items-center gap-1.5 border ${
                     focused
                       ? 'tv-card-focused bg-white/18 border-white'
-                      : active
-                        ? 'bg-amber-400/12 border-amber-300/70'
-                        : 'bg-white/5 border-white/12'
+                      : pendingWpId === wp.id
+                        ? 'bg-white/15 border-white/60'
+                        : activeLabel
+                          ? 'bg-amber-400/12 border-amber-300/70'
+                          : 'bg-white/5 border-white/12'
                   }`}
                 >
                   <div className="relative w-full aspect-video rounded-lg overflow-hidden">
@@ -138,9 +106,9 @@ export function SettingsDrawer({
                       decoding="async"
                       className="w-full h-full object-cover"
                     />
-                    {active && (
-                      <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-amber-400 text-[#070a12] flex items-center justify-center shadow">
-                        <CheckIcon />
+                    {activeLabel && (
+                      <span className="absolute top-1 right-1 rounded-full bg-amber-400 text-[#070a12] px-1.5 py-0.5 text-[9px] font-bold leading-none shadow">
+                        {activeLabel}
                       </span>
                     )}
                   </div>
@@ -151,13 +119,47 @@ export function SettingsDrawer({
               );
             })}
           </div>
+
+          {pendingWp && (
+            <div className="mt-3 tv-pill rounded-xl p-3 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-white truncate">
+                  Terapkan “{pendingWp.name}” di:
+                </span>
+                <button
+                  type="button"
+                  onClick={onCancelPendingWp}
+                  className="text-[11px] text-white/60 hover:text-white"
+                >
+                  Batal
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {APPLY_OPTIONS.map((opt, idx) => {
+                  const focused = wpTargetIdx === idx;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onApplyWallpaper(pendingWp.id, opt.id)}
+                      className={`tv-nav-btn rounded-lg px-2.5 py-2 text-xs font-semibold text-center ${
+                        focused ? 'tv-nav-focused' : 'bg-white/10 text-white hover:bg-white/20'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="shrink-0 pb-1">
           <h3 className="text-xs font-semibold text-white/85 mb-2">Sistem TV</h3>
           <div className="flex flex-col gap-2">
             {SYSTEM_ACTIONS.map((act, idx) => {
-              const focused = settingsSection === 'system' && settingsIdx === idx;
+              const focused = !pendingWp && settingsSection === 'system' && settingsIdx === idx;
               const badgeText =
                 act.id === 'weatherCity'
                   ? weatherCity

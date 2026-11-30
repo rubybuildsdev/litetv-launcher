@@ -17,10 +17,11 @@ import {
   type SettingsSection,
   type TabId,
   type TopNavId,
+  type WallpaperTarget,
   type WeatherInfo,
   type Zone,
 } from './types';
-import { HOME_WALLPAPERS, LOCK_WALLPAPERS } from './wallpapers';
+import { WALLPAPERS } from './wallpapers';
 
 const FAVORITES_STORAGE_KEY = 'tv_favorite_dock_pkgs_v2';
 const DEFAULT_FAVORITE_KEYS = [
@@ -108,11 +109,13 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [homeWpId, setHomeWpId] = useState<string>(
-    () => localStorage.getItem('tv_home_wp_vec') || HOME_WALLPAPERS[0]?.id || ''
+    () => localStorage.getItem('tv_home_wp_vec') || WALLPAPERS[0]?.id || ''
   );
   const [lockWpId, setLockWpId] = useState<string>(
-    () => localStorage.getItem('tv_lock_wp_vec') || LOCK_WALLPAPERS[0]?.id || ''
+    () => localStorage.getItem('tv_lock_wp_vec') || WALLPAPERS[0]?.id || ''
   );
+  const [pendingWpId, setPendingWpId] = useState<string | null>(null);
+  const [wpTargetIdx, setWpTargetIdx] = useState(2);
   const [glassBlur, setGlassBlur] = useState<boolean>(
     () => localStorage.getItem('tv_glass_blur') === '1'
   );
@@ -146,14 +149,13 @@ export default function App() {
   const [pickerIdx, setPickerIdx] = useState(0);
 
   const [showSettings, setShowSettings] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<SettingsSection>('homeWp');
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('wallpapers');
   const [settingsIdx, setSettingsIdx] = useState(0);
 
   const dockItemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const appCardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const pickerItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const homeWpRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const lockWpRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const wpRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const systemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -167,12 +169,12 @@ export default function App() {
   }, []);
 
   const activeHomeWp = useMemo(
-    () => HOME_WALLPAPERS.find((w) => w.id === homeWpId) ?? HOME_WALLPAPERS[0],
+    () => WALLPAPERS.find((w) => w.id === homeWpId) ?? WALLPAPERS[0],
     [homeWpId]
   );
 
   const activeLockWp = useMemo(
-    () => LOCK_WALLPAPERS.find((w) => w.id === lockWpId) ?? LOCK_WALLPAPERS[0],
+    () => WALLPAPERS.find((w) => w.id === lockWpId) ?? WALLPAPERS[0],
     [lockWpId]
   );
 
@@ -323,15 +325,17 @@ export default function App() {
     }
   }, [activeTab, zone, safeDockIdx, showSettings, showFavPicker, dockActionTarget, dockItems.length]);
 
-  const selectHomeWp = (id: string) => {
-    setHomeWpId(id);
-    localStorage.setItem('tv_home_wp_vec', id);
-  };
-
-  const selectLockWp = (id: string) => {
-    setLockWpId(id);
-    localStorage.setItem('tv_lock_wp_vec', id);
-  };
+  const applyWallpaper = useCallback((id: string, target: WallpaperTarget) => {
+    if (target === 'home' || target === 'both') {
+      setHomeWpId(id);
+      localStorage.setItem('tv_home_wp_vec', id);
+    }
+    if (target === 'lock' || target === 'both') {
+      setLockWpId(id);
+      localStorage.setItem('tv_lock_wp_vec', id);
+    }
+    setPendingWpId(null);
+  }, []);
 
   useEffect(() => {
     const cityObj = WEATHER_CITIES.find((c) => c.name === weatherCity) ?? WEATHER_CITIES[0];
@@ -403,6 +407,8 @@ export default function App() {
         setDockActionTarget(null);
       } else if (showFavPicker) {
         setShowFavPicker(false);
+      } else if (pendingWpId) {
+        setPendingWpId(null);
       } else if (showSettings) {
         setShowSettings(false);
       } else if (activeTab === 'aplikasi') {
@@ -415,7 +421,7 @@ export default function App() {
     };
     window.addEventListener('tvBackPressed', onNativeBack);
     return () => window.removeEventListener('tvBackPressed', onNativeBack);
-  }, [isIdle, dockActionTarget, showFavPicker, showSettings, activeTab, zone]);
+  }, [isIdle, dockActionTarget, showFavPicker, pendingWpId, showSettings, activeTab, zone]);
 
   useEffect(() => {
     if (activeTab === 'aplikasi' && zone === 'content' && !showSettings && !showFavPicker) {
@@ -435,19 +441,17 @@ export default function App() {
   }, [showFavPicker, pickerIdx]);
 
   useEffect(() => {
-    if (!showSettings) return;
+    if (!showSettings || pendingWpId) return;
     let targetEl: HTMLButtonElement | null = null;
-    if (settingsSection === 'homeWp') {
-      targetEl = homeWpRefs.current[settingsIdx] ?? null;
-    } else if (settingsSection === 'lockWp') {
-      targetEl = lockWpRefs.current[settingsIdx] ?? null;
+    if (settingsSection === 'wallpapers') {
+      targetEl = wpRefs.current[settingsIdx] ?? null;
     } else if (settingsSection === 'system') {
       targetEl = systemRefs.current[settingsIdx] ?? null;
     }
     if (targetEl) {
       targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
     }
-  }, [showSettings, settingsSection, settingsIdx]);
+  }, [showSettings, pendingWpId, settingsSection, settingsIdx]);
 
   useEffect(() => {
     const clearLongPress = () => {
@@ -520,44 +524,33 @@ export default function App() {
       }
 
       if (showSettings) {
+        if (pendingWpId) {
+          if (isBack) {
+            e.preventDefault();
+            setPendingWpId(null);
+          } else if (key === 'ArrowRight') {
+            e.preventDefault();
+            setWpTargetIdx((prev) => Math.min(prev + 1, 2));
+          } else if (key === 'ArrowLeft') {
+            e.preventDefault();
+            setWpTargetIdx((prev) => Math.max(prev - 1, 0));
+          } else if (isOk) {
+            e.preventDefault();
+            const target = (['home', 'lock', 'both'] as const)[wpTargetIdx] ?? 'both';
+            applyWallpaper(pendingWpId, target);
+          }
+          return;
+        }
+
         if (isBack) {
           e.preventDefault();
           setShowSettings(false);
           return;
         }
 
-        const goNextSectionFromHome = () => {
-          if (LOCK_WALLPAPERS.length > 0) {
-            setSettingsSection('lockWp');
-            setSettingsIdx(0);
-          } else {
-            setSettingsSection('system');
-            setSettingsIdx(0);
-          }
-        };
-
-        const goPrevSectionFromLock = () => {
-          if (HOME_WALLPAPERS.length > 0) {
-            setSettingsSection('homeWp');
-            setSettingsIdx(0);
-          }
-        };
-
-        const goPrevSectionFromSystem = () => {
-          if (LOCK_WALLPAPERS.length > 0) {
-            setSettingsSection('lockWp');
-            setSettingsIdx(0);
-          } else if (HOME_WALLPAPERS.length > 0) {
-            setSettingsSection('homeWp');
-            setSettingsIdx(0);
-          }
-        };
-
         if (key === 'ArrowDown') {
           e.preventDefault();
-          if (settingsSection === 'homeWp') {
-            goNextSectionFromHome();
-          } else if (settingsSection === 'lockWp') {
+          if (settingsSection === 'wallpapers') {
             setSettingsSection('system');
             setSettingsIdx(0);
           } else {
@@ -568,34 +561,30 @@ export default function App() {
           if (settingsSection === 'system') {
             if (settingsIdx > 0) {
               setSettingsIdx((prev) => prev - 1);
-            } else {
-              goPrevSectionFromSystem();
+            } else if (WALLPAPERS.length > 0) {
+              setSettingsSection('wallpapers');
+              setSettingsIdx(0);
             }
-          } else if (settingsSection === 'lockWp') {
-            goPrevSectionFromLock();
           }
         } else if (key === 'ArrowRight') {
           e.preventDefault();
-          if (settingsSection === 'homeWp') {
-            setSettingsIdx((prev) => Math.min(prev + 1, HOME_WALLPAPERS.length - 1));
-          } else if (settingsSection === 'lockWp') {
-            setSettingsIdx((prev) => Math.min(prev + 1, LOCK_WALLPAPERS.length - 1));
+          if (settingsSection === 'wallpapers') {
+            setSettingsIdx((prev) => Math.min(prev + 1, WALLPAPERS.length - 1));
           } else if (SYSTEM_ACTIONS[settingsIdx]?.id === 'weatherCity') {
             cycleWeatherCity(1);
           }
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
-          if (settingsSection === 'homeWp' || settingsSection === 'lockWp') {
+          if (settingsSection === 'wallpapers') {
             setSettingsIdx((prev) => Math.max(prev - 1, 0));
           } else if (SYSTEM_ACTIONS[settingsIdx]?.id === 'weatherCity') {
             cycleWeatherCity(-1);
           }
         } else if (isOk) {
           e.preventDefault();
-          if (settingsSection === 'homeWp' && HOME_WALLPAPERS[settingsIdx]) {
-            selectHomeWp(HOME_WALLPAPERS[settingsIdx].id);
-          } else if (settingsSection === 'lockWp' && LOCK_WALLPAPERS[settingsIdx]) {
-            selectLockWp(LOCK_WALLPAPERS[settingsIdx].id);
+          if (settingsSection === 'wallpapers' && WALLPAPERS[settingsIdx]) {
+            setWpTargetIdx(2);
+            setPendingWpId(WALLPAPERS[settingsIdx].id);
           } else if (settingsSection === 'system') {
             const act = SYSTEM_ACTIONS[settingsIdx].id;
             if (act === 'weatherCity') {
@@ -639,7 +628,8 @@ export default function App() {
             setActiveTab('aplikasi');
             setZone('content');
           } else if (nav.id === 'settings') {
-            setSettingsSection(HOME_WALLPAPERS.length > 0 ? 'homeWp' : 'system');
+            setPendingWpId(null);
+            setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
             setSettingsIdx(0);
             setShowSettings(true);
           } else {
@@ -772,6 +762,8 @@ export default function App() {
     executeDockAction,
     showFavPicker,
     pickerIdx,
+    pendingWpId,
+    wpTargetIdx,
     showSettings,
     settingsSection,
     settingsIdx,
@@ -787,6 +779,7 @@ export default function App() {
     showToast,
     toggleGlassBlur,
     cycleWeatherCity,
+    applyWallpaper,
   ]);
 
   if (isIdle) {
@@ -863,7 +856,8 @@ export default function App() {
                   if (item.id === 'settings') {
                     setDockActionTarget(null);
                     setShowFavPicker(false);
-                    setSettingsSection(HOME_WALLPAPERS.length > 0 ? 'homeWp' : 'system');
+                    setPendingWpId(null);
+                    setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
                     setSettingsIdx(0);
                     setShowSettings(true);
                   } else {
@@ -1087,19 +1081,23 @@ export default function App() {
 
       {showSettings && (
         <SettingsDrawer
-          homeWallpapers={HOME_WALLPAPERS}
-          lockWallpapers={LOCK_WALLPAPERS}
+          wallpapers={WALLPAPERS}
           homeWpId={homeWpId}
           lockWpId={lockWpId}
+          pendingWpId={pendingWpId}
+          wpTargetIdx={wpTargetIdx}
           glassBlur={glassBlur}
           weatherCity={weatherCity}
           settingsSection={settingsSection}
           settingsIdx={settingsIdx}
-          homeWpRefs={homeWpRefs}
-          lockWpRefs={lockWpRefs}
+          wpRefs={wpRefs}
           systemRefs={systemRefs}
-          onSelectHomeWp={selectHomeWp}
-          onSelectLockWp={selectLockWp}
+          onSelectWallpaper={(id) => {
+            setWpTargetIdx(2);
+            setPendingWpId(id);
+          }}
+          onApplyWallpaper={applyWallpaper}
+          onCancelPendingWp={() => setPendingWpId(null)}
           onSystemAction={(id) => {
             if (id === 'weatherCity') {
               cycleWeatherCity(1);
@@ -1112,7 +1110,10 @@ export default function App() {
               void openTvSystem(id);
             }
           }}
-          onClose={() => setShowSettings(false)}
+          onClose={() => {
+            setPendingWpId(null);
+            setShowSettings(false);
+          }}
         />
       )}
     </div>

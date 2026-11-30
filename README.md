@@ -36,7 +36,4 @@ Setelah `npx cap sync android`, buka folder `android/` di **Android Studio** (at
 
 ## Menambah Wallpaper Sendiri
 
-Taruh file `.svg`, `.png`, `.jpg`, `.jpeg`, atau `.webp` ke folder berikut—aplikasi akan memuatnya otomatis:
-
-- Wallpaper Beranda: `src/assets/wallpapers/home/`
-- Wallpaper Mode Jam: `src/assets/wallpapers/lockscreen/`
+Taruh file `.svg`, `.png`, `.jpg`, `.jpeg`, atau `.webp` ke folder `src/assets/wallpapers/`—aplikasi akan memuatnya otomatis dan dapat diterapkan untuk **Beranda saja**, **Mode Jam saja**, atau **Keduanya**.

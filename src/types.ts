@@ -47,7 +47,8 @@ export interface DockEntry {
 export type Zone = 'top' | 'content';
 export type TabId = 'beranda' | 'aplikasi';
 export type TopNavId = 'beranda' | 'aplikasi' | 'input' | 'wifi' | 'settings';
-export type SettingsSection = 'homeWp' | 'lockWp' | 'system';
+export type SettingsSection = 'wallpapers' | 'system';
+export type WallpaperTarget = 'home' | 'lock' | 'both';
 
 export const SYSTEM_ACTIONS = [
   {
