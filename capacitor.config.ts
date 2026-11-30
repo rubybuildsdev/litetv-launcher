@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.ruby.tvlauncher',
-  appName: 'RubyTV',
+  appName: 'TV Keluarga',
   webDir: 'dist'
 };
 

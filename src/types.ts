@@ -2,7 +2,9 @@ export interface InstalledApp {
   name: string;
   packageName: string;
   icon: string;
+  iconPath?: string;
   isBanner?: boolean;
+  versionKey?: string;
 }
 
 export interface WeatherInfo {

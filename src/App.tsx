@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppTileVisual, PinStarIcon, TopBarIcon } from './components/AppIcons';
 import { HomeClockBlock, LockClockScreen } from './components/Clock';
 import { FavoritePickerModal } from './components/FavoritePickerModal';
@@ -527,306 +527,7 @@ export default function App() {
     }
   }, [showSettings, pendingWpId, settingsSection, settingsIdx]);
 
-  useEffect(() => {
-    const clearLongPress = () => {
-      if (longPressTimerRef.current) {
-        clearTimeout(longPressTimerRef.current);
-        longPressTimerRef.current = null;
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const key = e.key;
-      const isOk = key === 'Enter' || key === ' ' || e.keyCode === 23;
-      const isBack = key === 'Escape' || key === 'Backspace';
-
-      if (isIdle) {
-        if (isOk || isBack) {
-          e.preventDefault();
-          setIsIdle(false);
-        }
-        return;
-      }
-
-      if (dockActionTarget) {
-        if (isBack) {
-          e.preventDefault();
-          setDockActionTarget(null);
-          return;
-        }
-        if (key === 'ArrowRight' || key === 'ArrowDown') {
-          e.preventDefault();
-          setDockActionIdx((prev) => Math.min(prev + 1, dockActionOptions.length - 1));
-        } else if (key === 'ArrowLeft' || key === 'ArrowUp') {
-          e.preventDefault();
-          setDockActionIdx((prev) => Math.max(prev - 1, 0));
-        } else if (isOk) {
-          e.preventDefault();
-          const opt = dockActionOptions[dockActionIdx];
-          if (opt && !opt.disabled) {
-            executeDockAction(opt.id);
-          }
-        }
-        return;
-      }
-
-      if (showFavPicker) {
-        if (isBack) {
-          e.preventDefault();
-          setShowFavPicker(false);
-          return;
-        }
-        const total = allAppsList.length;
-        if (key === 'ArrowRight') {
-          e.preventDefault();
-          setPickerIdx((prev) => Math.min(prev + 1, total - 1));
-        } else if (key === 'ArrowLeft') {
-          e.preventDefault();
-          setPickerIdx((prev) => Math.max(prev - 1, 0));
-        } else if (key === 'ArrowDown') {
-          e.preventDefault();
-          setPickerIdx((prev) => Math.min(prev + PICKER_COLS, total - 1));
-        } else if (key === 'ArrowUp') {
-          e.preventDefault();
-          setPickerIdx((prev) => Math.max(prev - PICKER_COLS, 0));
-        } else if (isOk) {
-          e.preventDefault();
-          const target = allAppsList[pickerIdx];
-          if (target) toggleFavoritePkg(target.packageName);
-        }
-        return;
-      }
-
-      if (showSettings) {
-        if (pendingWpId) {
-          if (isBack) {
-            e.preventDefault();
-            setPendingWpId(null);
-          } else if (key === 'ArrowRight') {
-            e.preventDefault();
-            setWpTargetIdx((prev) => Math.min(prev + 1, 2));
-          } else if (key === 'ArrowLeft') {
-            e.preventDefault();
-            setWpTargetIdx((prev) => Math.max(prev - 1, 0));
-          } else if (isOk) {
-            e.preventDefault();
-            const target = (['home', 'lock', 'both'] as const)[wpTargetIdx] ?? 'both';
-            applyWallpaper(pendingWpId, target);
-          }
-          return;
-        }
-
-        if (isBack) {
-          e.preventDefault();
-          setShowSettings(false);
-          return;
-        }
-
-        if (key === 'ArrowDown') {
-          e.preventDefault();
-          if (settingsSection === 'wallpapers') {
-            setSettingsSection('system');
-            setSettingsIdx(0);
-          } else {
-            setSettingsIdx((prev) => Math.min(prev + 1, SYSTEM_ACTIONS.length - 1));
-          }
-        } else if (key === 'ArrowUp') {
-          e.preventDefault();
-          if (settingsSection === 'system') {
-            if (settingsIdx > 0) {
-              setSettingsIdx((prev) => prev - 1);
-            } else if (WALLPAPERS.length > 0) {
-              setSettingsSection('wallpapers');
-              setSettingsIdx(0);
-            }
-          }
-        } else if (key === 'ArrowRight') {
-          e.preventDefault();
-          if (settingsSection === 'wallpapers') {
-            setSettingsIdx((prev) => Math.min(prev + 1, WALLPAPERS.length - 1));
-          } else if (SYSTEM_ACTIONS[settingsIdx]?.id === 'theme') {
-            toggleTheme();
-          }
-        } else if (key === 'ArrowLeft') {
-          e.preventDefault();
-          if (settingsSection === 'wallpapers') {
-            setSettingsIdx((prev) => Math.max(prev - 1, 0));
-          } else if (SYSTEM_ACTIONS[settingsIdx]?.id === 'theme') {
-            toggleTheme();
-          }
-        } else if (isOk) {
-          e.preventDefault();
-          if (settingsSection === 'wallpapers' && WALLPAPERS[settingsIdx]) {
-            setWpTargetIdx(2);
-            setPendingWpId(WALLPAPERS[settingsIdx].id);
-          } else if (settingsSection === 'system') {
-            const act = SYSTEM_ACTIONS[settingsIdx].id;
-            if (act === 'theme') {
-              toggleTheme();
-            } else if (act === 'screensaver') {
-              setShowSettings(false);
-              setIsIdle(true);
-            } else {
-              void openTvSystem(act);
-            }
-          }
-        }
-        return;
-      }
-
-      if (zone === 'top') {
-        if (key === 'ArrowRight') {
-          e.preventDefault();
-          const next = Math.min(topIdx + 1, TOP_NAV.length - 1);
-          setTopIdx(next);
-          if (TOP_NAV[next].id === 'beranda') setActiveTab('beranda');
-          if (TOP_NAV[next].id === 'aplikasi') setActiveTab('aplikasi');
-        } else if (key === 'ArrowLeft') {
-          e.preventDefault();
-          const prev = Math.max(topIdx - 1, 0);
-          setTopIdx(prev);
-          if (TOP_NAV[prev].id === 'beranda') setActiveTab('beranda');
-          if (TOP_NAV[prev].id === 'aplikasi') setActiveTab('aplikasi');
-        } else if (key === 'ArrowDown') {
-          e.preventDefault();
-          setZone('content');
-        } else if (isOk) {
-          e.preventDefault();
-          const nav = TOP_NAV[topIdx];
-          if (nav.id === 'beranda') {
-            setActiveTab('beranda');
-            setZone('content');
-          } else if (nav.id === 'aplikasi') {
-            setActiveTab('aplikasi');
-            setZone('content');
-          } else if (nav.id === 'settings') {
-            setPendingWpId(null);
-            setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
-            setSettingsIdx(0);
-            setShowSettings(true);
-          } else {
-            void openTvSystem(nav.id);
-          }
-        } else if (isBack) {
-          e.preventDefault();
-          setActiveTab('beranda');
-          setTopIdx(0);
-          setZone('content');
-        }
-        return;
-      }
-
-      if (activeTab === 'beranda') {
-        if (key === 'ArrowRight') {
-          e.preventDefault();
-          setDockIdx(Math.min(safeDockIdx + 1, dockItems.length - 1));
-        } else if (key === 'ArrowLeft') {
-          e.preventDefault();
-          setDockIdx(Math.max(safeDockIdx - 1, 0));
-        } else if (key === 'ArrowUp') {
-          e.preventDefault();
-          setTopIdx(0);
-          setZone('top');
-        } else if (isOk) {
-          e.preventDefault();
-          if (e.repeat) return;
-          const item = dockItems[safeDockIdx];
-          if (!item) return;
-
-          if (!item.isLiveTv && !item.isAddBtn) {
-            longPressTriggeredRef.current = false;
-            clearLongPress();
-            longPressTimerRef.current = setTimeout(() => {
-              longPressTriggeredRef.current = true;
-              setDockActionIdx(2);
-              setDockActionTarget({ packageName: item.packageName, name: item.name });
-            }, LONG_PRESS_MS);
-          } else {
-            longPressTriggeredRef.current = true;
-            if (item.isAddBtn) {
-              openFavoritePicker();
-            } else {
-              void launchPackage(item.packageName);
-            }
-          }
-        }
-      } else {
-        const total = allAppsList.length;
-        if (key === 'ArrowRight') {
-          e.preventDefault();
-          setAppGridIdx(Math.min(safeAppGridIdx + 1, total - 1));
-        } else if (key === 'ArrowLeft') {
-          e.preventDefault();
-          setAppGridIdx(Math.max(safeAppGridIdx - 1, 0));
-        } else if (key === 'ArrowDown') {
-          e.preventDefault();
-          setAppGridIdx(Math.min(safeAppGridIdx + APP_GRID_COLS, total - 1));
-        } else if (key === 'ArrowUp') {
-          e.preventDefault();
-          if (safeAppGridIdx < APP_GRID_COLS) {
-            setTopIdx(1);
-            setZone('top');
-          } else {
-            setAppGridIdx(safeAppGridIdx - APP_GRID_COLS);
-          }
-        } else if (isOk) {
-          e.preventDefault();
-          if (e.repeat) return;
-          const target = allAppsList[safeAppGridIdx];
-          if (!target) return;
-
-          longPressTriggeredRef.current = false;
-          clearLongPress();
-          longPressTimerRef.current = setTimeout(() => {
-            longPressTriggeredRef.current = true;
-            const added = toggleFavoritePkg(target.packageName);
-            showToast(
-              added ? `${target.name} disematkan` : `${target.name} dihapus`
-            );
-          }, LONG_PRESS_MS);
-        } else if (isBack) {
-          e.preventDefault();
-          setActiveTab('beranda');
-          setTopIdx(0);
-          setZone('content');
-        }
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      const key = e.key;
-      const isOk = key === 'Enter' || key === ' ' || e.keyCode === 23;
-      if (!isOk) return;
-
-      const wasTriggered = longPressTriggeredRef.current;
-      clearLongPress();
-      longPressTriggeredRef.current = false;
-
-      if (wasTriggered || isIdle || dockActionTarget || showFavPicker || showSettings || zone !== 'content') {
-        return;
-      }
-
-      if (activeTab === 'beranda') {
-        const item = dockItems[safeDockIdx];
-        if (item && !item.isAddBtn) {
-          void launchPackage(item.packageName);
-        }
-      } else {
-        const target = allAppsList[safeAppGridIdx];
-        if (target) {
-          void launchPackage(target.packageName);
-        }
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      clearLongPress();
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, [
+  const keyStateRef = useRef({
     isIdle,
     dockActionTarget,
     dockActionIdx,
@@ -851,7 +552,383 @@ export default function App() {
     showToast,
     toggleTheme,
     applyWallpaper,
-  ]);
+  });
+
+  useLayoutEffect(() => {
+    keyStateRef.current = {
+      isIdle,
+      dockActionTarget,
+      dockActionIdx,
+      dockActionOptions,
+      executeDockAction,
+      showFavPicker,
+      pickerIdx,
+      pendingWpId,
+      wpTargetIdx,
+      showSettings,
+      settingsSection,
+      settingsIdx,
+      zone,
+      topIdx,
+      activeTab,
+      safeDockIdx,
+      safeAppGridIdx,
+      dockItems,
+      allAppsList,
+      toggleFavoritePkg,
+      openFavoritePicker,
+      showToast,
+      toggleTheme,
+      applyWallpaper,
+    };
+  });
+
+  useEffect(() => {
+    const clearLongPress = () => {
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const {
+        isIdle: curIsIdle,
+        dockActionTarget: curDockActionTarget,
+        dockActionIdx: curDockActionIdx,
+        dockActionOptions: curDockActionOptions,
+        executeDockAction: curExecuteDockAction,
+        showFavPicker: curShowFavPicker,
+        pickerIdx: curPickerIdx,
+        pendingWpId: curPendingWpId,
+        wpTargetIdx: curWpTargetIdx,
+        showSettings: curShowSettings,
+        settingsSection: curSettingsSection,
+        settingsIdx: curSettingsIdx,
+        zone: curZone,
+        topIdx: curTopIdx,
+        activeTab: curActiveTab,
+        safeDockIdx: curSafeDockIdx,
+        safeAppGridIdx: curSafeAppGridIdx,
+        dockItems: curDockItems,
+        allAppsList: curAllAppsList,
+        toggleFavoritePkg: curToggleFavoritePkg,
+        openFavoritePicker: curOpenFavoritePicker,
+        toggleTheme: curToggleTheme,
+        applyWallpaper: curApplyWallpaper,
+      } = keyStateRef.current;
+
+      const key = e.key;
+      const isOk = key === 'Enter' || key === ' ' || e.keyCode === 23;
+      const isBack = key === 'Escape' || key === 'Backspace';
+
+      if (curIsIdle) {
+        if (isOk || isBack) {
+          e.preventDefault();
+          setIsIdle(false);
+        }
+        return;
+      }
+
+      if (curDockActionTarget) {
+        if (isBack) {
+          e.preventDefault();
+          setDockActionTarget(null);
+          return;
+        }
+        if (key === 'ArrowRight' || key === 'ArrowDown') {
+          e.preventDefault();
+          setDockActionIdx((prev) => Math.min(prev + 1, curDockActionOptions.length - 1));
+        } else if (key === 'ArrowLeft' || key === 'ArrowUp') {
+          e.preventDefault();
+          setDockActionIdx((prev) => Math.max(prev - 1, 0));
+        } else if (isOk) {
+          e.preventDefault();
+          const opt = curDockActionOptions[curDockActionIdx];
+          if (opt && !opt.disabled) {
+            curExecuteDockAction(opt.id);
+          }
+        }
+        return;
+      }
+
+      if (curShowFavPicker) {
+        if (isBack) {
+          e.preventDefault();
+          setShowFavPicker(false);
+          return;
+        }
+        const total = curAllAppsList.length;
+        if (key === 'ArrowRight') {
+          e.preventDefault();
+          setPickerIdx((prev) => Math.min(prev + 1, total - 1));
+        } else if (key === 'ArrowLeft') {
+          e.preventDefault();
+          setPickerIdx((prev) => Math.max(prev - 1, 0));
+        } else if (key === 'ArrowDown') {
+          e.preventDefault();
+          setPickerIdx((prev) => Math.min(prev + PICKER_COLS, total - 1));
+        } else if (key === 'ArrowUp') {
+          e.preventDefault();
+          setPickerIdx((prev) => Math.max(prev - PICKER_COLS, 0));
+        } else if (isOk) {
+          e.preventDefault();
+          const target = curAllAppsList[curPickerIdx];
+          if (target) curToggleFavoritePkg(target.packageName);
+        }
+        return;
+      }
+
+      if (curShowSettings) {
+        if (curPendingWpId) {
+          if (isBack) {
+            e.preventDefault();
+            setPendingWpId(null);
+          } else if (key === 'ArrowRight') {
+            e.preventDefault();
+            setWpTargetIdx((prev) => Math.min(prev + 1, 2));
+          } else if (key === 'ArrowLeft') {
+            e.preventDefault();
+            setWpTargetIdx((prev) => Math.max(prev - 1, 0));
+          } else if (isOk) {
+            e.preventDefault();
+            const target = (['home', 'lock', 'both'] as const)[curWpTargetIdx] ?? 'both';
+            curApplyWallpaper(curPendingWpId, target);
+          }
+          return;
+        }
+
+        if (isBack) {
+          e.preventDefault();
+          setShowSettings(false);
+          return;
+        }
+
+        if (key === 'ArrowDown') {
+          e.preventDefault();
+          if (curSettingsSection === 'wallpapers') {
+            setSettingsSection('system');
+            setSettingsIdx(0);
+          } else {
+            setSettingsIdx((prev) => Math.min(prev + 1, SYSTEM_ACTIONS.length - 1));
+          }
+        } else if (key === 'ArrowUp') {
+          e.preventDefault();
+          if (curSettingsSection === 'system') {
+            if (curSettingsIdx > 0) {
+              setSettingsIdx((prev) => prev - 1);
+            } else if (WALLPAPERS.length > 0) {
+              setSettingsSection('wallpapers');
+              setSettingsIdx(0);
+            }
+          }
+        } else if (key === 'ArrowRight') {
+          e.preventDefault();
+          if (curSettingsSection === 'wallpapers') {
+            setSettingsIdx((prev) => Math.min(prev + 1, WALLPAPERS.length - 1));
+          } else if (SYSTEM_ACTIONS[curSettingsIdx]?.id === 'theme') {
+            curToggleTheme();
+          }
+        } else if (key === 'ArrowLeft') {
+          e.preventDefault();
+          if (curSettingsSection === 'wallpapers') {
+            setSettingsIdx((prev) => Math.max(prev - 1, 0));
+          } else if (SYSTEM_ACTIONS[curSettingsIdx]?.id === 'theme') {
+            curToggleTheme();
+          }
+        } else if (isOk) {
+          e.preventDefault();
+          if (curSettingsSection === 'wallpapers' && WALLPAPERS[curSettingsIdx]) {
+            setWpTargetIdx(2);
+            setPendingWpId(WALLPAPERS[curSettingsIdx].id);
+          } else if (curSettingsSection === 'system') {
+            const act = SYSTEM_ACTIONS[curSettingsIdx].id;
+            if (act === 'theme') {
+              curToggleTheme();
+            } else if (act === 'screensaver') {
+              setShowSettings(false);
+              setIsIdle(true);
+            } else {
+              void openTvSystem(act);
+            }
+          }
+        }
+        return;
+      }
+
+      if (curZone === 'top') {
+        if (key === 'ArrowRight') {
+          e.preventDefault();
+          const next = Math.min(curTopIdx + 1, TOP_NAV.length - 1);
+          setTopIdx(next);
+          if (TOP_NAV[next].id === 'beranda') setActiveTab('beranda');
+          if (TOP_NAV[next].id === 'aplikasi') setActiveTab('aplikasi');
+        } else if (key === 'ArrowLeft') {
+          e.preventDefault();
+          const prev = Math.max(curTopIdx - 1, 0);
+          setTopIdx(prev);
+          if (TOP_NAV[prev].id === 'beranda') setActiveTab('beranda');
+          if (TOP_NAV[prev].id === 'aplikasi') setActiveTab('aplikasi');
+        } else if (key === 'ArrowDown') {
+          e.preventDefault();
+          setZone('content');
+        } else if (isOk) {
+          e.preventDefault();
+          const nav = TOP_NAV[curTopIdx];
+          if (nav.id === 'beranda') {
+            setActiveTab('beranda');
+            setZone('content');
+          } else if (nav.id === 'aplikasi') {
+            setActiveTab('aplikasi');
+            setZone('content');
+          } else if (nav.id === 'settings') {
+            setPendingWpId(null);
+            setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
+            setSettingsIdx(0);
+            setShowSettings(true);
+          } else {
+            void openTvSystem(nav.id);
+          }
+        } else if (isBack) {
+          e.preventDefault();
+          setActiveTab('beranda');
+          setTopIdx(0);
+          setZone('content');
+        }
+        return;
+      }
+
+      if (curActiveTab === 'beranda') {
+        if (key === 'ArrowRight') {
+          e.preventDefault();
+          setDockIdx(Math.min(curSafeDockIdx + 1, curDockItems.length - 1));
+        } else if (key === 'ArrowLeft') {
+          e.preventDefault();
+          setDockIdx(Math.max(curSafeDockIdx - 1, 0));
+        } else if (key === 'ArrowUp') {
+          e.preventDefault();
+          setTopIdx(0);
+          setZone('top');
+        } else if (isOk) {
+          e.preventDefault();
+          if (e.repeat) return;
+          const item = curDockItems[curSafeDockIdx];
+          if (!item) return;
+
+          if (!item.isLiveTv && !item.isAddBtn) {
+            longPressTriggeredRef.current = false;
+            clearLongPress();
+            longPressTimerRef.current = setTimeout(() => {
+              longPressTriggeredRef.current = true;
+              setDockActionIdx(2);
+              setDockActionTarget({ packageName: item.packageName, name: item.name });
+            }, LONG_PRESS_MS);
+          } else {
+            longPressTriggeredRef.current = true;
+            if (item.isAddBtn) {
+              curOpenFavoritePicker();
+            } else {
+              void launchPackage(item.packageName);
+            }
+          }
+        }
+      } else {
+        const total = curAllAppsList.length;
+        if (key === 'ArrowRight') {
+          e.preventDefault();
+          setAppGridIdx(Math.min(curSafeAppGridIdx + 1, total - 1));
+        } else if (key === 'ArrowLeft') {
+          e.preventDefault();
+          setAppGridIdx(Math.max(curSafeAppGridIdx - 1, 0));
+        } else if (key === 'ArrowDown') {
+          e.preventDefault();
+          setAppGridIdx(Math.min(curSafeAppGridIdx + APP_GRID_COLS, total - 1));
+        } else if (key === 'ArrowUp') {
+          e.preventDefault();
+          if (curSafeAppGridIdx < APP_GRID_COLS) {
+            setTopIdx(1);
+            setZone('top');
+          } else {
+            setAppGridIdx(curSafeAppGridIdx - APP_GRID_COLS);
+          }
+        } else if (isOk) {
+          e.preventDefault();
+          if (e.repeat) return;
+          const target = curAllAppsList[curSafeAppGridIdx];
+          if (!target) return;
+
+          longPressTriggeredRef.current = false;
+          clearLongPress();
+          longPressTimerRef.current = setTimeout(() => {
+            longPressTriggeredRef.current = true;
+            const added = keyStateRef.current.toggleFavoritePkg(target.packageName);
+            keyStateRef.current.showToast(
+              added ? `${target.name} disematkan` : `${target.name} dihapus`
+            );
+          }, LONG_PRESS_MS);
+        } else if (isBack) {
+          e.preventDefault();
+          setActiveTab('beranda');
+          setTopIdx(0);
+          setZone('content');
+        }
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      const key = e.key;
+      const isOk = key === 'Enter' || key === ' ' || e.keyCode === 23;
+      if (!isOk) return;
+
+      const wasTriggered = longPressTriggeredRef.current;
+      clearLongPress();
+      longPressTriggeredRef.current = false;
+
+      const {
+        isIdle: curIsIdle,
+        dockActionTarget: curDockActionTarget,
+        showFavPicker: curShowFavPicker,
+        showSettings: curShowSettings,
+        zone: curZone,
+        activeTab: curActiveTab,
+        safeDockIdx: curSafeDockIdx,
+        safeAppGridIdx: curSafeAppGridIdx,
+        dockItems: curDockItems,
+        allAppsList: curAllAppsList,
+      } = keyStateRef.current;
+
+      if (
+        wasTriggered ||
+        curIsIdle ||
+        curDockActionTarget ||
+        curShowFavPicker ||
+        curShowSettings ||
+        curZone !== 'content'
+      ) {
+        return;
+      }
+
+      if (curActiveTab === 'beranda') {
+        const item = curDockItems[curSafeDockIdx];
+        if (item && !item.isAddBtn) {
+          void launchPackage(item.packageName);
+        }
+      } else {
+        const target = curAllAppsList[curSafeAppGridIdx];
+        if (target) {
+          void launchPackage(target.packageName);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      clearLongPress();
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, []);
 
   if (isIdle) {
     return (
