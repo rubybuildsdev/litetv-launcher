@@ -47,7 +47,7 @@
     rgba(10, 16, 28, 0.52) 100%
   );
   border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
 .tvos-card {
@@ -69,20 +69,20 @@
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.72);
 }
 
-/* Fokus khas Apple TV: crisp white highlight & lift */
-.tvos-focus-nav {
+/* Fokus & hover khas tvOS: satu box-shadow saja per elemen agar ringan di GPU lemah */
+.tvos-focus-nav,
+.tvos-nav-btn:hover {
   background: #ffffff !important;
   color: #0b1220 !important;
   border-color: #ffffff !important;
-  transform: scale(1.08);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  transform: scale(1.06);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
   z-index: 20;
 }
 
-.tvos-focus-tile {
-  transform: scale(1.06) translateY(-3px);
-  box-shadow:
-    0 0 0 3.5px #ffffff,
-    0 20px 44px rgba(0, 0, 0, 0.6);
+.tvos-focus-tile,
+.tvos-tile-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 3.5px #ffffff;
   z-index: 20;
 }
