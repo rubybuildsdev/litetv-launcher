@@ -63,16 +63,16 @@ const PREVIEW_FALLBACK_APPS: InstalledApp[] = [
 
 const WP_COLS = 3;
 const FAV_COLS = 3;
-const APP_GRID_COLS = 7;
+const APP_GRID_COLS = 5;
 
 function pickAccent(pkg: string): string {
   const k = pkg.toLowerCase();
-  if (k === '__live_tv__') return 'from-[#1a8cff]/90 to-[#0055cc]/90';
-  if (k.includes('youtube')) return 'from-[#e52d27]/90 to-[#9b111e]/90';
-  if (k.includes('bstar') || k.includes('bili')) return 'from-[#00aeec]/90 to-[#0077b6]/90';
-  if (k.includes('vlc')) return 'from-[#ff8800]/90 to-[#cc5500]/90';
-  if (k.includes('vending')) return 'from-[#00c896]/90 to-[#007f5f]/90';
-  return 'from-[#284b7a]/90 to-[#172c4a]/90';
+  if (k === '__live_tv__') return 'from-[#2563eb]/85 to-[#1d4ed8]/85';
+  if (k.includes('youtube')) return 'from-[#dc2626]/85 to-[#991b1b]/85';
+  if (k.includes('bstar') || k.includes('bili')) return 'from-[#0284c7]/85 to-[#0369a1]/85';
+  if (k.includes('vlc')) return 'from-[#ea580c]/85 to-[#9a3412]/85';
+  if (k.includes('vending')) return 'from-[#059669]/85 to-[#065f46]/85';
+  return 'from-[#334155]/85 to-[#1e293b]/85';
 }
 
 function weatherCodeToLabel(code: number): string {
@@ -87,7 +87,7 @@ function weatherCodeToLabel(code: number): string {
 function TopIcon({ id }: { id: 'input' | 'wifi' | 'settings' }) {
   if (id === 'input') {
     return (
-      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="4" width="18" height="13" rx="2.5" />
         <path d="M8 21h8" />
         <path d="M12 17v4" />
@@ -98,7 +98,7 @@ function TopIcon({ id }: { id: 'input' | 'wifi' | 'settings' }) {
   }
   if (id === 'wifi') {
     return (
-      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
         <path d="M5 12.55a11 11 0 0 1 14.08 0" />
         <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
         <path d="M2 8.82a15 15 0 0 1 20 0" />
@@ -107,7 +107,7 @@ function TopIcon({ id }: { id: 'input' | 'wifi' | 'settings' }) {
     );
   }
   return (
-    <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
@@ -211,14 +211,13 @@ export default function App() {
     setShowSettings(true);
   };
 
-  // Dock: Live TV + aplikasi favorit terpilih + tombol kotak "+" di ujung kanan
   const dockItems = useMemo<DockEntry[]>(() => {
     const liveTvItem: DockEntry = {
       id: 'livetv',
       name: 'Live TV',
       packageName: '__LIVE_TV__',
       icon: '',
-      accent: 'from-[#1a8cff]/90 to-[#0055cc]/90',
+      accent: 'from-[#2563eb]/85 to-[#1d4ed8]/85',
       shortLabel: 'TV',
       isLiveTv: true,
     };
@@ -240,7 +239,7 @@ export default function App() {
       name: 'Tambah Favorit',
       packageName: '__ADD_FAV__',
       icon: '',
-      accent: 'from-white/15 to-white/5',
+      accent: 'from-white/14 to-white/6',
       shortLabel: '+',
       isAddBtn: true,
     };
@@ -254,7 +253,6 @@ export default function App() {
     }
   }, [dockIdx, dockItems.length]);
 
-  // Geser horizontal otomatis di Dock saat navigasi D-Pad agar tidak terpotong
   useEffect(() => {
     if (activeTab === 'beranda' && zone === 'content' && !showSettings) {
       const el = dockItemRefs.current[dockIdx];
@@ -648,7 +646,7 @@ export default function App() {
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#050a14] text-white px-14 py-11 flex flex-col justify-between select-none">
+    <div className="relative h-screen w-screen overflow-hidden bg-[#06090f] text-slate-50 px-16 py-12 flex flex-col justify-between select-none">
       {activeHomeWp && (
         <img
           src={activeHomeWp.src}
@@ -656,31 +654,34 @@ export default function App() {
           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/50 pointer-events-none" />
+      {/* Scrim halus agar teks dan tile tetap kontras di atas wallpaper vektor apa pun */}
+      <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/60 pointer-events-none" />
 
-      <header className="relative z-10 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-7">
-          <span className="text-sm font-semibold tracking-wider uppercase text-white/65">
+      {/* Header Editorial Minimalis */}
+      <header className="relative z-10 w-full max-w-6xl mx-auto flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-8">
+          <span className="text-xs font-semibold tracking-[0.18em] uppercase text-white/60">
             TV Keluarga
           </span>
 
-          <nav className="flex items-center gap-1.5">
+          <nav aria-label="Navigasi Utama" className="flex items-center gap-1.5">
             {TOP_NAV.slice(0, 2).map((item, idx) => {
               const isFocused = !showSettings && zone === 'top' && topIdx === idx;
               const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => {
                     setTopIdx(idx);
                     setActiveTab(item.id as TabId);
                     setZone('top');
                   }}
-                  className={`tvos-nav-btn rounded-full px-4 py-1.5 text-sm font-medium transition-transform duration-150 ${
+                  className={`tvos-nav-interactive rounded-full px-4 py-1.5 text-sm font-medium transition-transform duration-150 ${
                     isFocused
-                      ? 'tvos-focus-nav'
+                      ? 'tvos-focus-pill'
                       : isActive
-                        ? 'tvos-pill-active text-white'
+                        ? 'tvos-glass-pill-active text-white'
                         : 'text-white/70 hover:text-white'
                   }`}
                 >
@@ -698,6 +699,7 @@ export default function App() {
             return (
               <button
                 key={item.id}
+                type="button"
                 aria-label={item.label}
                 title={item.label}
                 onClick={() => {
@@ -709,8 +711,8 @@ export default function App() {
                     void openTvSystem(item.id as 'input' | 'wifi');
                   }
                 }}
-                className={`tvos-nav-btn w-9 h-9 rounded-full flex items-center justify-center transition-transform duration-150 ${
-                  isFocused ? 'tvos-focus-nav' : 'tvos-pill text-white/85'
+                className={`tvos-nav-interactive w-10 h-10 rounded-full flex items-center justify-center transition-transform duration-150 ${
+                  isFocused ? 'tvos-focus-pill' : 'tvos-glass-pill text-white/85'
                 }`}
               >
                 <TopIcon id={item.id as 'input' | 'wifi' | 'settings'} />
@@ -724,9 +726,9 @@ export default function App() {
         <>
           <HomeClockBlock weather={weather} />
 
-          {/* Dock kotak persegi (gambar saja, nama muncul saat fokus/hover, + di ujung, bisa geser samping) */}
-          <footer className="relative z-10 max-w-5xl w-full mx-auto tvos-dock rounded-[24px] px-4 py-3">
-            <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar px-2 py-2">
+          {/* Floating Dock lanskap (gambar saja, label muncul saat fokus/hover, + di ujung, geser samping) */}
+          <footer className="relative z-10 w-full max-w-6xl mx-auto tvos-dock-tray rounded-[28px] px-4 py-3">
+            <div className="flex items-center gap-4 overflow-x-auto no-scrollbar px-2.5 py-2">
               {dockItems.map((item, idx) => {
                 const isFocused = !showSettings && zone === 'content' && dockIdx === idx;
                 const isHovered = hoveredDockIdx === idx;
@@ -753,8 +755,8 @@ export default function App() {
                           void launchPackage(item.packageName);
                         }
                       }}
-                      className={`tvos-tile-btn w-20 h-20 rounded-[20px] flex items-center justify-center bg-gradient-to-br ${item.accent} transition-transform duration-150 ${
-                        isFocused ? 'tvos-focus-tile' : 'opacity-95'
+                      className={`tvos-tile-interactive aspect-video h-[84px] rounded-[18px] px-4 flex items-center justify-center bg-gradient-to-br ${item.accent} transition-transform duration-150 ${
+                        isFocused ? 'tvos-focus-card' : 'opacity-95'
                       }`}
                     >
                       {item.isAddBtn ? (
@@ -763,7 +765,7 @@ export default function App() {
                         <img
                           src={item.icon}
                           alt={item.name}
-                          className="w-12 h-12 rounded-xl object-contain"
+                          className="h-12 w-auto max-w-[96px] rounded-xl object-contain"
                         />
                       ) : (
                         <span className="text-lg font-bold tracking-tight text-white">
@@ -780,14 +782,14 @@ export default function App() {
                           ev.stopPropagation();
                           toggleFavoritePkg(item.packageName);
                         }}
-                        className="absolute -top-2 -right-2 z-30 w-6 h-6 rounded-full bg-[#0b1220] border border-white/75 text-white text-xs font-bold flex items-center justify-center hover:bg-white hover:text-[#0b1220]"
+                        className="absolute -top-2 -right-2 z-30 w-6 h-6 rounded-full bg-[#090d16] border border-white/80 text-white text-xs font-bold flex items-center justify-center hover:bg-white hover:text-[#090d16]"
                       >
                         ×
                       </button>
                     )}
 
                     <span
-                      className={`mt-1.5 text-xs font-medium tracking-tight text-white/90 max-w-[92px] truncate transition-opacity duration-150 ${
+                      className={`mt-1.5 text-xs font-medium tracking-tight text-white/95 max-w-[144px] truncate transition-opacity duration-150 ${
                         showLabel ? 'opacity-100' : 'opacity-0 pointer-events-none'
                       }`}
                     >
@@ -800,9 +802,9 @@ export default function App() {
           </footer>
         </>
       ) : (
-        /* Tab Aplikasi: kotak persegi gambar saja, nama muncul saat fokus/hover */
-        <main className="relative z-10 flex-1 mt-5 -mx-4 px-4 pt-3 pb-6 overflow-y-auto no-scrollbar">
-          <div className="grid grid-cols-7 gap-5">
+        /* Tab Aplikasi: grid lanskap lega dengan ruang bernafas */
+        <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 mt-6 -mx-4 px-4 pt-3 pb-6 overflow-y-auto no-scrollbar">
+          <div className="grid grid-cols-5 gap-6">
             {allAppsList.map((app, idx) => {
               const isFocused = !showSettings && zone === 'content' && appGridIdx === idx;
               const isHovered = hoveredAppIdx === idx;
@@ -823,21 +825,21 @@ export default function App() {
                     type="button"
                     aria-label={app.name}
                     onClick={() => void launchPackage(app.packageName)}
-                    className={`tvos-tile-btn relative tvos-card w-24 h-24 rounded-[22px] flex items-center justify-center transition-transform duration-150 ${
-                      isFocused ? 'tvos-focus-tile bg-white/20' : ''
+                    className={`tvos-tile-interactive relative tvos-tile-surface aspect-video w-full rounded-[20px] px-4 flex items-center justify-center transition-transform duration-150 ${
+                      isFocused ? 'tvos-focus-card bg-white/20' : ''
                     }`}
                   >
                     {isFav && (
                       <span
                         title="Favorit di Dock"
-                        className="absolute top-2 right-2 w-2 h-2 rounded-full bg-sky-300"
+                        className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-sky-300"
                       />
                     )}
                     {app.icon ? (
                       <img
                         src={app.icon}
                         alt={app.name}
-                        className="w-14 h-14 rounded-2xl object-contain"
+                        className="h-14 w-auto max-w-[116px] rounded-xl object-contain"
                       />
                     ) : (
                       <span className="text-xl font-bold tracking-tight text-white">
@@ -847,7 +849,7 @@ export default function App() {
                   </button>
 
                   <span
-                    className={`mt-2 text-xs font-medium text-white/90 max-w-[104px] truncate text-center transition-opacity duration-150 ${
+                    className={`mt-2 text-xs font-medium text-white/95 max-w-[160px] truncate text-center transition-opacity duration-150 ${
                       showLabel ? 'opacity-100' : 'opacity-0 pointer-events-none'
                     }`}
                   >
@@ -862,10 +864,13 @@ export default function App() {
 
       {/* Panel Setelan & Kelola Aplikasi Favorit */}
       {showSettings && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-end p-8">
-          <div className="tvos-sheet w-[500px] h-full max-h-[calc(100vh-4rem)] rounded-[28px] p-6 flex flex-col gap-5 overflow-y-auto no-scrollbar">
-            <div className="flex items-center justify-between shrink-0">
-              <h2 className="text-xl font-semibold tracking-tight">Tampilan & Setelan</h2>
+        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-end p-8">
+          <div className="tvos-drawer-surface w-[520px] h-full max-h-[calc(100vh-4rem)] rounded-[28px] p-6 flex flex-col gap-5 overflow-y-auto no-scrollbar">
+            <div className="flex items-center justify-between shrink-0 border-b border-white/10 pb-3.5">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight text-white">Tampilan & Setelan</h2>
+                <p className="text-xs text-white/55 mt-0.5">Wallpaper vektor & favorit dock</p>
+              </div>
               <span className="text-xs text-white/55">Back untuk tutup</span>
             </div>
 
@@ -880,12 +885,13 @@ export default function App() {
                   return (
                     <button
                       key={wp.id}
+                      type="button"
                       ref={(el) => {
                         homeWpRefs.current[idx] = el;
                       }}
                       onClick={() => selectHomeWp(wp.id)}
-                      className={`rounded-xl p-1 flex flex-col items-center gap-1 transition-transform duration-150 scroll-my-3 ${
-                        focused ? 'tvos-focus-tile bg-white/20' : 'bg-white/5'
+                      className={`tvos-tile-interactive rounded-xl p-1 flex flex-col items-center gap-1 transition-transform duration-150 scroll-my-3 ${
+                        focused ? 'tvos-focus-card bg-white/20' : 'bg-white/5'
                       }`}
                     >
                       <div
@@ -919,12 +925,13 @@ export default function App() {
                   return (
                     <button
                       key={wp.id}
+                      type="button"
                       ref={(el) => {
                         lockWpRefs.current[idx] = el;
                       }}
                       onClick={() => selectLockWp(wp.id)}
-                      className={`rounded-xl p-1 flex flex-col items-center gap-1 transition-transform duration-150 scroll-my-3 ${
-                        focused ? 'tvos-focus-tile bg-white/20' : 'bg-white/5'
+                      className={`tvos-tile-interactive rounded-xl p-1 flex flex-col items-center gap-1 transition-transform duration-150 scroll-my-3 ${
+                        focused ? 'tvos-focus-card bg-white/20' : 'bg-white/5'
                       }`}
                     >
                       <div
@@ -961,13 +968,14 @@ export default function App() {
                   return (
                     <button
                       key={`${app.packageName}-fav-${idx}`}
+                      type="button"
                       ref={(el) => {
                         favAppRefs.current[idx] = el;
                       }}
                       onClick={() => toggleFavoritePkg(app.packageName)}
-                      className={`rounded-xl px-3 py-2 flex items-center justify-between gap-1.5 transition-transform duration-150 scroll-my-3 ${
+                      className={`tvos-tile-interactive rounded-xl px-3 py-2 flex items-center justify-between gap-1.5 transition-transform duration-150 scroll-my-3 ${
                         focused
-                          ? 'tvos-focus-tile bg-white/25'
+                          ? 'tvos-focus-card bg-white/25'
                           : pinned
                             ? 'bg-white/18 border border-white/30'
                             : 'bg-white/6 border border-white/10 opacity-75'
@@ -993,6 +1001,7 @@ export default function App() {
                   return (
                     <button
                       key={act.id}
+                      type="button"
                       ref={(el) => {
                         systemRefs.current[idx] = el;
                       }}
@@ -1004,8 +1013,8 @@ export default function App() {
                           void openTvSystem(act.id);
                         }
                       }}
-                      className={`tvos-nav-btn rounded-xl px-4 py-2.5 text-left text-sm font-medium transition-transform duration-150 scroll-my-3 ${
-                        focused ? 'tvos-focus-nav' : 'tvos-pill text-white/90'
+                      className={`tvos-nav-interactive rounded-xl px-4 py-2.5 text-left text-sm font-medium transition-transform duration-150 scroll-my-3 ${
+                        focused ? 'tvos-focus-pill' : 'tvos-glass-pill text-white/90'
                       }`}
                     >
                       {act.label}

@@ -9,9 +9,9 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-    background-color: #050a14;
-    color: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    background-color: #06090f;
+    color: #f8fafc;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -29,60 +29,73 @@
   display: none;
 }
 
-/* Permukaan kaca ala tvOS (tanpa backdrop-filter biar enteng di RAM kecil) */
-.tvos-pill {
-  background: rgba(255, 255, 255, 0.11);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+.tabular-clock {
+  font-variant-numeric: tabular-nums;
 }
 
-.tvos-pill-active {
-  background: rgba(255, 255, 255, 0.24);
-  border: 1px solid rgba(255, 255, 255, 0.3);
+/* Permukaan kaca tvOS modern (ringan tanpa backdrop-filter berat) */
+.tvos-glass-pill {
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.tvos-dock {
+.tvos-glass-pill-active {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+}
+
+.tvos-dock-tray {
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(10, 16, 28, 0.52) 100%
+    rgba(17, 24, 39, 0.68) 0%,
+    rgba(9, 13, 22, 0.82) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
 }
 
-.tvos-card {
-  background: linear-gradient(
-    160deg,
-    rgba(255, 255, 255, 0.13) 0%,
-    rgba(255, 255, 255, 0.05) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.15);
-}
-
-.tvos-sheet {
+.tvos-tile-surface {
   background: linear-gradient(
     165deg,
-    rgba(18, 26, 44, 0.96) 0%,
-    rgba(10, 15, 26, 0.98) 100%
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.04) 100%
   );
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-/* Fokus & hover khas tvOS: satu box-shadow saja per elemen agar ringan di GPU lemah */
-.tvos-focus-nav,
-.tvos-nav-btn:hover {
+.tvos-drawer-surface {
+  background: linear-gradient(
+    170deg,
+    rgba(15, 22, 36, 0.96) 0%,
+    rgba(8, 12, 20, 0.98) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.72);
+}
+
+/* Fokus & hover tvOS modern: satu border/ring tegas tanpa shadow ganda */
+.tvos-nav-interactive:hover,
+.tvos-focus-pill {
   background: #ffffff !important;
-  color: #0b1220 !important;
+  color: #090d16 !important;
   border-color: #ffffff !important;
-  transform: scale(1.06);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  transform: scale(1.05);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
   z-index: 20;
 }
 
-.tvos-focus-tile,
-.tvos-tile-btn:hover {
+.tvos-tile-interactive:hover,
+.tvos-focus-card {
   transform: scale(1.06);
-  box-shadow: 0 0 0 3.5px #ffffff;
+  box-shadow: 0 0 0 3px #ffffff;
   z-index: 20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

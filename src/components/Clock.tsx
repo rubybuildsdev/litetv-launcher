@@ -62,17 +62,23 @@ export const HomeClockBlock = memo(function HomeClockBlock({
   const { timeStr, dateStr, greeting } = useMinuteClock();
 
   return (
-    <main className="relative z-10 max-w-5xl w-full mx-auto flex-1 flex flex-col justify-center">
-      <p className="text-base font-medium text-white/65 tracking-wide">{greeting}</p>
-      <div className="text-[5rem] leading-none font-semibold tracking-tight text-white mt-1.5">
+    <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 flex flex-col justify-center">
+      <div className="inline-flex items-center gap-2.5 text-sm font-medium tracking-wide text-white/70">
+        <span>{greeting}</span>
+        <span className="text-white/30">•</span>
+        <span className="capitalize">{dateStr}</span>
+      </div>
+
+      <div className="tabular-clock text-[6.5rem] leading-[0.95] font-semibold tracking-[-0.04em] text-white mt-2.5">
         {timeStr}
       </div>
-      <div className="flex items-center gap-3 mt-3 text-lg text-white/75 font-normal">
-        <span className="capitalize">{dateStr}</span>
-        <span className="text-white/35">•</span>
-        <span>
-          {weather.temp}° {weather.label}, Garut
+
+      <div className="mt-4 flex items-center gap-3 text-base text-white/75 font-normal">
+        <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/12 px-3.5 py-1 text-sm text-white/90">
+          <span className="tabular-clock font-medium">{weather.temp}°</span>
+          <span>{weather.label}</span>
         </span>
+        <span className="text-sm text-white/60">Garut</span>
       </div>
     </main>
   );
@@ -94,7 +100,7 @@ export const LockClockScreen = memo(function LockClockScreen({
   return (
     <div
       onClick={onDismiss}
-      className="relative h-screen w-screen overflow-hidden bg-[#060d1a] flex flex-col items-center justify-between py-12 select-none"
+      className="relative h-screen w-screen overflow-hidden bg-[#06090f] flex flex-col items-center justify-between py-12 px-14 select-none"
     >
       {wallpaperSrc && (
         <img
@@ -103,33 +109,33 @@ export const LockClockScreen = memo(function LockClockScreen({
           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
         />
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/45 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/15 to-black/55 pointer-events-none" />
 
       <div className="text-center z-10">
-        <p className="text-xl font-medium text-white/80 tracking-wide">{greeting}</p>
-        <p className="text-2xl font-semibold text-white mt-1 capitalize">{dateStr}</p>
+        <p className="text-lg font-medium text-white/80 tracking-wide">{greeting}</p>
+        <p className="text-2xl font-semibold text-white mt-0.5 capitalize">{dateStr}</p>
       </div>
 
       <div className="relative w-full flex-1 flex flex-col items-center justify-center z-10">
-        <div className="text-[8.5rem] leading-none font-bold tracking-tight text-white/95 -mt-4">
+        <div className="tabular-clock text-[9rem] leading-none font-semibold tracking-[-0.04em] text-white/95">
           {timeStr}
         </div>
 
-        <div className="mt-8 flex gap-3.5">
-          <div className="tvos-pill rounded-2xl px-5 py-2.5">
-            <div className="text-[11px] uppercase tracking-widest text-white/70">Garut</div>
-            <div className="text-lg font-semibold mt-0.5">
+        <div className="mt-8 flex items-center gap-3.5">
+          <div className="tvos-glass-pill rounded-2xl px-5 py-2.5">
+            <div className="text-[11px] uppercase tracking-widest text-white/60">Garut</div>
+            <div className="tabular-clock text-lg font-semibold mt-0.5">
               {weather.temp}° {weather.label}
             </div>
           </div>
-          <div className="tvos-pill rounded-2xl px-5 py-2.5">
-            <div className="text-[11px] uppercase tracking-widest text-white/70">Terbit</div>
-            <div className="text-lg font-semibold mt-0.5">{weather.sunrise} WIB</div>
+          <div className="tvos-glass-pill rounded-2xl px-5 py-2.5">
+            <div className="text-[11px] uppercase tracking-widest text-white/60">Terbit</div>
+            <div className="tabular-clock text-lg font-semibold mt-0.5">{weather.sunrise} WIB</div>
           </div>
         </div>
       </div>
 
-      <div className="z-10 text-sm text-white/75 tracking-wide">
+      <div className="z-10 text-xs uppercase tracking-widest text-white/65">
         Tekan OK pada remote untuk membuka
       </div>
     </div>
