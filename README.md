@@ -4,6 +4,20 @@ Peluncur (**Android TV Launcher**) yang ringan, bersih, dan ramah remote D-Pad â
 
 > **Quick Start (English):** Download the latest `.apk` from **Releases** (or **Actions â†’ `litetv-launcher-apk`**), sideload it to your Android TV via **Send Files to TV**, USB drive, or `adb install -r litetv-launcher.apk`, then press Home and set **LiteTV** as your default launcher. Weather location (IP auto-detect or city list), YouTube channels (search by channel name, `@handle`, or `UC...` ID), and **Mode Ringan** (low-RAM mode) are all configurable inside **Setelan** without editing code.
 
+## Preview
+
+| Tema Gelap | Tema Terang |
+| :---: | :---: |
+| ![Beranda Tema Gelap](docs/screenshots/home-dark.png) | ![Beranda Tema Terang](docs/screenshots/home-light.png) |
+| **Beranda & Dock** | **Beranda & Dock (Terang)** |
+| ![Terakhir Dibuka & YouTube Favorit (Gelap)](docs/screenshots/home-feed-dark.png) | ![Terakhir Dibuka & YouTube Favorit (Terang)](docs/screenshots/home-feed-light.png) |
+| **Terakhir Dibuka & YouTube Favorit** | **Terakhir Dibuka & YouTube Favorit (Terang)** |
+| ![Aplikasi & Setelan (Gelap)](docs/screenshots/settings-dark.png) | ![Aplikasi & Setelan (Terang)](docs/screenshots/settings-light.png) |
+| **Semua Aplikasi & Setelan** | **Semua Aplikasi & Setelan (Terang)** |
+
+![Mode Jam (Screensaver)](docs/screenshots/clock-mode.png)
+*Mode Jam (Screensaver) dengan efek depth occlusion & info cuaca.*
+
 ---
 
 ## Fitur Utama
