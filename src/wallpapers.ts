@@ -66,4 +66,28 @@ export const LOCK_DEPTH_MASKS: Record<string, DepthMaskLayer> = {
       },
     ],
   },
+  'aurora-dusk.svg': {
+    paths: [
+      {
+        d: 'M0 720 Q420 520 880 610 T1920 560 L1920 1080 L0 1080 Z',
+        fill: '#132040',
+      },
+      {
+        d: 'M0 840 Q520 670 1060 760 T1920 710 L1920 1080 L0 1080 Z',
+        fill: '#091024',
+      },
+    ],
+  },
+  'amber-ridge.svg': {
+    paths: [
+      {
+        d: 'M0 740 Q480 560 980 650 T1920 590 L1920 1080 L0 1080 Z',
+        fill: '#2c1522',
+      },
+      {
+        d: 'M0 860 Q540 700 1120 790 T1920 740 L1920 1080 L0 1080 Z',
+        fill: '#120a14',
+      },
+    ],
+  },
 };

@@ -31,6 +31,7 @@ import {
   type YouTubeFeedItem,
   type Zone,
 } from './types';
+import { playSfx, setSoundFxEnabled, suspendSoundEngine } from './soundFx';
 import { WALLPAPERS } from './wallpapers';
 import { DEFAULT_ENABLED_YT_CHANNELS, YOUTUBE_CHANNEL_PRESETS } from './youtubeChannels';
 
@@ -235,11 +236,38 @@ export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(
     () => (localStorage.getItem('tv_theme_mode') === 'light' ? 'light' : 'dark')
   );
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(
+    () => localStorage.getItem('tv_sound_fx_enabled') !== 'false'
+  );
+
+  useEffect(() => {
+    setSoundFxEnabled(soundEnabled);
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        suspendSoundEngine();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
       localStorage.setItem('tv_theme_mode', next);
+      return next;
+    });
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      localStorage.setItem('tv_sound_fx_enabled', String(next));
+      setSoundFxEnabled(next);
+      if (next) playSfx('chime');
       return next;
     });
   }, []);
@@ -268,6 +296,7 @@ export default function App() {
 
     if (launchTimerRef.current) clearTimeout(launchTimerRef.current);
     if (launchClearRef.current) clearTimeout(launchClearRef.current);
+    playSfx('select');
     setLaunchingPkg(packageName);
     launchTimerRef.current = setTimeout(() => {
       void launchPackage(packageName);
@@ -293,6 +322,7 @@ export default function App() {
   const launchYouTubeVideo = useCallback((item: YouTubeFeedItem) => {
     if (launchTimerRef.current) clearTimeout(launchTimerRef.current);
     if (launchClearRef.current) clearTimeout(launchClearRef.current);
+    playSfx('select');
     setLaunchingYtId(item.id);
     launchTimerRef.current = setTimeout(() => {
       void openExternalUrl(item.url);
@@ -334,6 +364,9 @@ export default function App() {
 
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const okPressStartedInContentRef = useRef(false);
+  const isRapidNavRef = useRef(false);
+  const lastNavKeyTimeRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const launchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const launchClearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -534,7 +567,7 @@ export default function App() {
       const el = dockItemRefs.current[safeDockIdx];
       if (container && el) {
         const left = el.offsetLeft - (container.clientWidth - el.offsetWidth) / 2;
-        container.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
+        container.scrollTo({ left: Math.max(left, 0), behavior: isRapidNavRef.current ? 'auto' : 'smooth' });
       }
     }
   }, [activeTab, zone, activeHomeRow, safeDockIdx, showSettings, showFavPicker, dockActionTarget, dockItems.length]);
@@ -552,7 +585,7 @@ export default function App() {
       const el = recentItemRefs.current[safeRecentIdx];
       if (container && el) {
         const left = el.offsetLeft - (container.clientWidth - el.offsetWidth) / 2;
-        container.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
+        container.scrollTo({ left: Math.max(left, 0), behavior: isRapidNavRef.current ? 'auto' : 'smooth' });
       }
     }
   }, [activeTab, zone, activeHomeRow, safeRecentIdx, showSettings, showFavPicker, dockActionTarget, recentItems.length]);
@@ -570,7 +603,7 @@ export default function App() {
       const el = ytItemRefs.current[safeYtIdx];
       if (container && el) {
         const left = el.offsetLeft - (container.clientWidth - el.offsetWidth) / 2;
-        container.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
+        container.scrollTo({ left: Math.max(left, 0), behavior: isRapidNavRef.current ? 'auto' : 'smooth' });
       }
     }
   }, [activeTab, zone, activeHomeRow, safeYtIdx, showSettings, showFavPicker, dockActionTarget, ytItems.length]);
@@ -704,7 +737,7 @@ export default function App() {
     // 'visibilitychange' dan 'focus' sering terpicu nyaris bersamaan saat kembali
     // dari aplikasi lain (mis. tekan Back), yang tanpa penjagaan ini memicu dua
     // scan getInstalledApps() native sekaligus secara paralel.
-    const MIN_SYNC_GAP_MS = 60 * 1000;
+    const MIN_SYNC_GAP_MS = 5 * 1000;
     let lastSyncAt = 0;
     let pending = false;
 
@@ -756,6 +789,7 @@ export default function App() {
 
   useEffect(() => {
     const onNativeBack = () => {
+      playSfx('back');
       if (isIdle) {
         setIsIdle(false);
       } else if (dockActionTarget) {
@@ -782,7 +816,7 @@ export default function App() {
     if (activeTab === 'aplikasi' && zone === 'content' && !showSettings && !showFavPicker) {
       const el = appCardRefs.current[safeAppGridIdx];
       if (el) {
-        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        el.scrollIntoView({ block: 'nearest', behavior: isRapidNavRef.current ? 'auto' : 'smooth' });
       }
     }
   }, [activeTab, zone, safeAppGridIdx, showSettings, showFavPicker]);
@@ -791,7 +825,7 @@ export default function App() {
     if (!showFavPicker) return;
     const el = pickerItemRefs.current[pickerIdx];
     if (el) {
-      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      el.scrollIntoView({ block: 'nearest', behavior: isRapidNavRef.current ? 'auto' : 'smooth' });
     }
   }, [showFavPicker, pickerIdx]);
 
@@ -809,7 +843,7 @@ export default function App() {
       targetEl = systemRefs.current[settingsIdx] ?? null;
     }
     if (targetEl) {
-      targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+      targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: isRapidNavRef.current ? 'auto' : 'smooth' });
     }
   }, [showSettings, pendingWpId, settingsSection, settingsIdx]);
 
@@ -846,6 +880,7 @@ export default function App() {
     openFavoritePicker,
     showToast,
     toggleTheme,
+    toggleSound,
     applyWallpaper,
   });
 
@@ -883,6 +918,7 @@ export default function App() {
       openFavoritePicker,
       showToast,
       toggleTheme,
+      toggleSound,
       applyWallpaper,
     };
   });
@@ -929,16 +965,26 @@ export default function App() {
         toggleFavoritePkg: curToggleFavoritePkg,
         openFavoritePicker: curOpenFavoritePicker,
         toggleTheme: curToggleTheme,
+        toggleSound: curToggleSound,
         applyWallpaper: curApplyWallpaper,
       } = keyStateRef.current;
 
       const key = e.key;
+      if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
+        const nowTs = performance.now();
+        isRapidNavRef.current = e.repeat || nowTs - lastNavKeyTimeRef.current < 150;
+        lastNavKeyTimeRef.current = nowTs;
+      }
       const isOk = key === 'Enter' || key === ' ' || e.keyCode === 23;
       const isBack = key === 'Escape' || key === 'Backspace';
+      if (isOk && !e.repeat) {
+        okPressStartedInContentRef.current = false;
+      }
 
       if (curIsIdle) {
         if (isOk || isBack) {
           e.preventDefault();
+          playSfx(isOk ? 'select' : 'back');
           setIsIdle(false);
         }
         return;
@@ -1013,6 +1059,7 @@ export default function App() {
 
         if (isBack) {
           e.preventDefault();
+          playSfx('back');
           if (curChannelsExpanded) {
             setChannelsExpanded(false);
             if (curSettingsSection === 'channels') setSettingsIdx(0);
@@ -1024,6 +1071,7 @@ export default function App() {
 
         if (key === 'ArrowDown') {
           e.preventDefault();
+          playSfx('move');
           if (curSettingsSection === 'wallpapers') {
             setSettingsSection('channels');
             setSettingsIdx(0);
@@ -1040,6 +1088,7 @@ export default function App() {
           }
         } else if (key === 'ArrowUp') {
           e.preventDefault();
+          playSfx('move');
           if (curSettingsSection === 'system') {
             if (curSettingsIdx > 0) {
               setSettingsIdx((prev) => prev - 1);
@@ -1066,12 +1115,19 @@ export default function App() {
             YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1]
           ) {
             curToggleChannel(YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1].id);
-          } else if (curSettingsSection === 'system' && SYSTEM_ACTIONS[curSettingsIdx]?.id === 'theme') {
-            curToggleTheme();
+          } else if (curSettingsSection === 'system') {
+            const act = SYSTEM_ACTIONS[curSettingsIdx]?.id;
+            if (act === 'theme') {
+              playSfx('select');
+              curToggleTheme();
+            } else if (act === 'sound') {
+              curToggleSound();
+            }
           }
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
           if (curSettingsSection === 'wallpapers') {
+            playSfx('move');
             setSettingsIdx((prev) => Math.max(prev - 1, 0));
           } else if (
             curSettingsSection === 'channels' &&
@@ -1079,16 +1135,25 @@ export default function App() {
             curSettingsIdx > 0 &&
             YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1]
           ) {
+            playSfx('select');
             curToggleChannel(YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1].id);
-          } else if (curSettingsSection === 'system' && SYSTEM_ACTIONS[curSettingsIdx]?.id === 'theme') {
-            curToggleTheme();
+          } else if (curSettingsSection === 'system') {
+            const act = SYSTEM_ACTIONS[curSettingsIdx]?.id;
+            if (act === 'theme') {
+              playSfx('select');
+              curToggleTheme();
+            } else if (act === 'sound') {
+              curToggleSound();
+            }
           }
         } else if (isOk) {
           e.preventDefault();
           if (curSettingsSection === 'wallpapers' && WALLPAPERS[curSettingsIdx]) {
+            playSfx('select');
             setWpTargetIdx(2);
             setPendingWpId(WALLPAPERS[curSettingsIdx].id);
           } else if (curSettingsSection === 'channels') {
+            playSfx('select');
             if (curSettingsIdx === 0) {
               setChannelsExpanded((prev) => !prev);
             } else if (curChannelsExpanded && YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1]) {
@@ -1097,11 +1162,16 @@ export default function App() {
           } else if (curSettingsSection === 'system') {
             const act = SYSTEM_ACTIONS[curSettingsIdx].id;
             if (act === 'theme') {
+              playSfx('select');
               curToggleTheme();
+            } else if (act === 'sound') {
+              curToggleSound();
             } else if (act === 'screensaver') {
+              playSfx('select');
               setShowSettings(false);
               setIsIdle(true);
             } else {
+              playSfx('select');
               void openTvSystem(act);
             }
           }
@@ -1112,21 +1182,25 @@ export default function App() {
       if (curZone === 'top') {
         if (key === 'ArrowRight') {
           e.preventDefault();
+          playSfx('move');
           const next = Math.min(curTopIdx + 1, TOP_NAV.length - 1);
           setTopIdx(next);
           if (TOP_NAV[next].id === 'beranda') selectTab('beranda');
           if (TOP_NAV[next].id === 'aplikasi') selectTab('aplikasi');
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
+          playSfx('move');
           const prev = Math.max(curTopIdx - 1, 0);
           setTopIdx(prev);
           if (TOP_NAV[prev].id === 'beranda') selectTab('beranda');
           if (TOP_NAV[prev].id === 'aplikasi') selectTab('aplikasi');
         } else if (key === 'ArrowDown') {
           e.preventDefault();
+          playSfx('move');
           setZone('content');
         } else if (isOk) {
           e.preventDefault();
+          playSfx('select');
           const nav = TOP_NAV[curTopIdx];
           if (nav.id === 'beranda') {
             selectTab('beranda');
@@ -1161,12 +1235,14 @@ export default function App() {
           if (curRecentItems.length > 0) {
             e.preventDefault();
             setRecentIdx((prev) => Math.min(prev, curRecentItems.length - 1));
+            playSfx('move');
             setHomeRow('recent');
             return;
           }
           if (curYtItems.length > 0) {
             e.preventDefault();
             setYtIdx((prev) => Math.min(prev, curYtItems.length - 1));
+            playSfx('move');
             setHomeRow('youtube');
             return;
           }
@@ -1206,6 +1282,7 @@ export default function App() {
 
       if (navResult.kind === 'move') {
         e.preventDefault();
+        playSfx('move');
         if (isYtRow) {
           setYtIdx(navResult.nextIndex);
         } else if (isRecentRow) {
@@ -1220,6 +1297,7 @@ export default function App() {
 
       if (navResult.kind === 'exit-top') {
         e.preventDefault();
+        playSfx('move');
         if (isYtRow) {
           setHomeRow(curRecentItems.length > 0 ? 'recent' : 'dock');
         } else if (isRecentRow) {
@@ -1250,12 +1328,14 @@ export default function App() {
           if (!item) return;
 
           if (!item.isLiveTv && !item.isAddBtn) {
+            okPressStartedInContentRef.current = true;
             longPressTriggeredRef.current = false;
             clearLongPress();
             setLongPressTarget({ surface: 'dock', index: curSafeDockIdx });
             longPressTimerRef.current = setTimeout(() => {
               longPressTriggeredRef.current = true;
               setLongPressTarget(null);
+              playSfx('chime');
               setDockActionIdx(2);
               setDockActionTarget({ packageName: item.packageName, name: item.name });
             }, LONG_PRESS_MS);
@@ -1271,12 +1351,14 @@ export default function App() {
           const target = curAllAppsList[curSafeAppGridIdx];
           if (!target) return;
 
+          okPressStartedInContentRef.current = true;
           longPressTriggeredRef.current = false;
           clearLongPress();
           setLongPressTarget({ surface: 'grid', index: curSafeAppGridIdx });
           longPressTimerRef.current = setTimeout(() => {
             longPressTriggeredRef.current = true;
             setLongPressTarget(null);
+            playSfx('chime');
             const added = keyStateRef.current.toggleFavoritePkg(target.packageName);
             keyStateRef.current.showToast(
               added ? `${target.name} disematkan` : `${target.name} dihapus`
@@ -1299,9 +1381,15 @@ export default function App() {
       const isOk = key === 'Enter' || key === ' ' || e.keyCode === 23;
       if (!isOk) return;
 
+      const startedInContent = okPressStartedInContentRef.current;
+      okPressStartedInContentRef.current = false;
       const wasTriggered = longPressTriggeredRef.current;
       clearLongPress();
       longPressTriggeredRef.current = false;
+
+      if (!startedInContent) {
+        return;
+      }
 
       const {
         isIdle: curIsIdle,
@@ -1519,11 +1607,11 @@ export default function App() {
       <div
         aria-hidden="true"
         style={{
-          background: `radial-gradient(ellipse 64% 38% at 50% 92%, ${focusedAmbientGlow} 0%, transparent 72%)`,
-          transition: 'background 500ms ease',
+          background: `radial-gradient(ellipse 58% 42% at ${Math.min(Math.max(24 + activeColIdx * 13, 18), 82)}% 88%, ${focusedAmbientGlow} 0%, transparent 72%)`,
+          transition: 'background 450ms ease',
         }}
         className={`absolute inset-0 pointer-events-none ${
-          theme === 'light' ? 'opacity-20' : 'opacity-40'
+          theme === 'light' ? 'opacity-30' : 'opacity-55'
         }`}
       />
       <div className="absolute inset-0 tv-cinema-vignette pointer-events-none" />
@@ -1639,6 +1727,7 @@ export default function App() {
           pendingWpId={pendingWpId}
           wpTargetIdx={wpTargetIdx}
           theme={theme}
+          soundEnabled={soundEnabled}
           channelPresets={YOUTUBE_CHANNEL_PRESETS}
           enabledChannelIds={enabledChannelIds}
           channelsExpanded={channelsExpanded}
@@ -1658,7 +1747,10 @@ export default function App() {
           onCancelPendingWp={() => setPendingWpId(null)}
           onSystemAction={(id) => {
             if (id === 'theme') {
+              playSfx('select');
               toggleTheme();
+            } else if (id === 'sound') {
+              toggleSound();
             } else if (id === 'screensaver') {
               setShowSettings(false);
               setIsIdle(true);

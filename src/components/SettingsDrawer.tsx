@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { memo, useEffect, useState, type RefObject } from 'react';
 import { SYSTEM_ACTIONS, type SettingsSection, type WallpaperTarget, type YouTubeChannelPreset } from '../types';
 import type { VectorWallpaper } from '../wallpapers';
 
@@ -15,6 +15,7 @@ interface SettingsDrawerProps {
   pendingWpId: string | null;
   wpTargetIdx: number;
   theme: 'dark' | 'light';
+  soundEnabled: boolean;
   channelPresets: readonly YouTubeChannelPreset[];
   enabledChannelIds: string[];
   channelsExpanded: boolean;
@@ -29,17 +30,20 @@ interface SettingsDrawerProps {
   onCancelPendingWp: () => void;
   onToggleChannelsExpanded: () => void;
   onToggleChannel: (channelId: string) => void;
-  onSystemAction: (id: 'theme' | 'screensaver' | 'settings') => void;
+  onSystemAction: (id: 'theme' | 'sound' | 'screensaver' | 'settings') => void;
   onClose: () => void;
 }
 
-export function SettingsDrawer({
+let wallpaperThumbsWarmed = false;
+
+export const SettingsDrawer = memo(function SettingsDrawer({
   wallpapers,
   homeWpId,
   lockWpId,
   pendingWpId,
   wpTargetIdx,
   theme,
+  soundEnabled,
   channelPresets,
   enabledChannelIds,
   channelsExpanded,
@@ -58,6 +62,26 @@ export function SettingsDrawer({
   onClose,
 }: SettingsDrawerProps) {
   const pendingWp = pendingWpId ? wallpapers.find((w) => w.id === pendingWpId) : null;
+  const [thumbLimit, setThumbLimit] = useState<number>(() =>
+    wallpaperThumbsWarmed ? wallpapers.length : 0
+  );
+
+  useEffect(() => {
+    if (wallpaperThumbsWarmed) {
+      setThumbLimit(wallpapers.length);
+      return;
+    }
+    // Biarkan animasi drawer masuk mulus 60fps dulu, baru decode thumbnail bertahap
+    const t1 = setTimeout(() => setThumbLimit(4), 120);
+    const t2 = setTimeout(() => {
+      wallpaperThumbsWarmed = true;
+      setThumbLimit(wallpapers.length);
+    }, 280);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [wallpapers.length]);
   const isChannelHeaderFocused = !pendingWp && settingsSection === 'channels' && settingsIdx === 0;
 
   return (
@@ -115,13 +139,19 @@ export function SettingsDrawer({
                   }`}
                 >
                   <div className="relative w-full aspect-video rounded-lg overflow-hidden">
-                    <img
-                      src={wp.src}
-                      alt={wp.name}
-                      loading="lazy"
-                      decoding="async"
-                      className="w-full h-full object-cover"
-                    />
+                    {idx < thumbLimit ? (
+                      <img
+                        src={wp.src}
+                        alt={wp.name}
+                        width={114}
+                        height={64}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-white/10" aria-hidden="true" />
+                    )}
                     {activeLabel && (
                       <span
                         style={{
@@ -278,7 +308,15 @@ export function SettingsDrawer({
             {SYSTEM_ACTIONS.map((act, idx) => {
               const focused = !pendingWp && settingsSection === 'system' && settingsIdx === idx;
               const badgeText =
-                act.id === 'theme' ? (theme === 'light' ? 'Terang' : 'Gelap') : null;
+                act.id === 'theme'
+                  ? theme === 'light'
+                    ? 'Terang'
+                    : 'Gelap'
+                  : act.id === 'sound'
+                    ? soundEnabled
+                      ? 'Aktif'
+                      : 'Mati'
+                    : null;
 
               return (
                 <button
@@ -311,4 +349,4 @@ export function SettingsDrawer({
       </div>
     </div>
   );
-}
+});

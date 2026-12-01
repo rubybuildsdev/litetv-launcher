@@ -1,6 +1,6 @@
 import { memo, type RefObject } from 'react';
 import type { InstalledApp } from '../types';
-import { AppTileVisual, PinStarIcon, pickTileBg } from './AppIcons';
+import { AppTileVisual, PinStarIcon, pickFocusGlow, pickTileBg } from './AppIcons';
 
 interface AppGridProps {
   apps: InstalledApp[];
@@ -51,11 +51,13 @@ export const AppGrid = memo(function AppGrid({
                 ref={(el) => {
                   appCardRefs.current[idx] = el;
                 }}
-                className="flex flex-col items-center scroll-my-5"
+                style={{ animationDelay: `${Math.min(idx, 9) * 20}ms` }}
+                className="tv-stagger-in flex flex-col items-center scroll-my-5"
               >
                 <button
                   type="button"
                   aria-label={app.name}
+                  style={{ ['--tv-card-glow' as string]: pickFocusGlow(app.packageName) }}
                   onClick={() => onLaunchApp(app.packageName)}
                   onContextMenu={(ev) => {
                     ev.preventDefault();

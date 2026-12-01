@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#120c1c"/>
+      <stop offset="48%" stop-color="#2b192e"/>
+      <stop offset="82%" stop-color="#5a2926"/>
+      <stop offset="100%" stop-color="#19101a"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="68%" cy="38%" r="42%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.5"/>
+      <stop offset="42%" stop-color="#f97316" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#120c1c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hill1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b1d2a"/>
+      <stop offset="100%" stop-color="#180d18"/>
+    </linearGradient>
+    <linearGradient id="hill2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22111e"/>
+      <stop offset="100%" stop-color="#0c0710"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#bg)"/>
+  <circle cx="1300" cy="400" r="560" fill="url(#sun)"/>
+  <path d="M0 740 Q480 560 980 650 T1920 590 L1920 1080 L0 1080 Z" fill="url(#hill1)"/>
+  <path d="M0 860 Q540 700 1120 790 T1920 740 L1920 1080 L0 1080 Z" fill="url(#hill2)"/>
+</svg>

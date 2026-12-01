@@ -99,7 +99,18 @@ export const HomeClockBlock = memo(function HomeClockBlock({
           key={timeStr}
           className="tv-clock-tick tabular-clock text-[4.5rem] leading-[0.95] font-semibold tracking-[-0.03em] text-[var(--tv-text)] tv-clock-shadow"
         >
-          {timeStr}
+          {(() => {
+            const sep = timeStr.includes(':') ? ':' : '.';
+            const parts = timeStr.split(sep);
+            if (parts.length !== 2) return timeStr;
+            return (
+              <>
+                <span>{parts[0]}</span>
+                <span className="tv-colon-pulse inline-block mx-0.5">{sep}</span>
+                <span>{parts[1]}</span>
+              </>
+            );
+          })()}
         </div>
 
         <p className="mt-2 text-base font-medium tracking-[-0.01em] text-[var(--tv-text)] opacity-90 capitalize tv-text-shadow">

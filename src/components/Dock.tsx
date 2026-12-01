@@ -1,6 +1,6 @@
 import { memo, type RefObject } from 'react';
 import type { DockActionId, DockActionOption, DockEntry } from '../types';
-import { AppTileVisual } from './AppIcons';
+import { AppTileVisual, pickFocusGlow } from './AppIcons';
 
 interface DockProps {
   dockItems: DockEntry[];
@@ -69,7 +69,18 @@ export const Dock = memo(function Dock({
         </div>
       )}
 
-      <div className="tv-tray rounded-[22px] px-3 py-1.5">
+      <div className="tv-tray relative rounded-[22px] px-3 py-1.5">
+        <div
+          aria-hidden="true"
+          style={{
+            background:
+              focusedIdx !== null && dockItems[focusedIdx]
+                ? `linear-gradient(90deg, transparent 10%, ${pickFocusGlow(dockItems[focusedIdx].packageName)} 50%, transparent 90%)`
+                : 'transparent',
+            transition: 'background 380ms ease',
+          }}
+          className="pointer-events-none absolute inset-x-8 top-0 h-[2px] rounded-full opacity-80"
+        />
         <div
           ref={dockScrollRef}
           className="flex items-center gap-4 overflow-x-auto no-scrollbar px-4 pt-3.5 pb-2.5"
@@ -101,6 +112,9 @@ export const Dock = memo(function Dock({
                   style={{
                     backgroundColor: item.isAddBtn ? 'var(--tv-surface-subtle)' : undefined,
                     color: item.isAddBtn ? 'var(--tv-text)' : undefined,
+                    ['--tv-card-glow' as string]: item.isAddBtn
+                      ? 'rgba(148, 163, 184, 0.36)'
+                      : pickFocusGlow(item.packageName),
                   }}
                   className={`tv-card h-[76px] rounded-xl flex items-center justify-center ${
                     item.isAddBtn ? 'w-[76px]' : 'aspect-video'
@@ -147,7 +161,20 @@ export const Dock = memo(function Dock({
                 </button>
 
                 <span
-                  className={`mt-1.5 text-xs font-medium text-[var(--tv-text)] max-w-[130px] truncate transition-opacity duration-150 ${
+                  aria-hidden="true"
+                  style={{
+                    backgroundColor: isFocused
+                      ? item.isAddBtn
+                        ? 'var(--tv-text)'
+                        : pickFocusGlow(item.packageName).replace(/[\d.]+\)$/, '0.95)')
+                      : 'transparent',
+                  }}
+                  className={`mt-1.5 h-1 rounded-full transition-all duration-200 ${
+                    isFocused ? 'w-6 opacity-100' : 'w-1.5 opacity-0'
+                  }`}
+                />
+                <span
+                  className={`mt-1 text-xs font-medium text-[var(--tv-text)] max-w-[130px] truncate transition-opacity duration-150 ${
                     isFocused ? 'opacity-100' : 'opacity-0 pointer-events-none'
                   }`}
                 >

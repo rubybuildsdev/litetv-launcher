@@ -51,7 +51,7 @@ export const RecentAppsRow = memo(function RecentAppsRow({
                 type="button"
                 aria-label={item.name}
                 onClick={() => onItemClick(idx, item)}
-                className={`tv-card h-[64px] aspect-video rounded-xl flex items-center justify-center px-2 ${item.tileBg} ${
+                className={`tv-card h-[64px] aspect-video rounded-xl flex items-center justify-center ${item.tileBg} ${
                   isFocused ? 'tv-card-focused' : 'opacity-90'
                 } ${isLaunching ? 'tv-card-launching' : ''}`}
               >

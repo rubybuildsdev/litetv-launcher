@@ -66,6 +66,7 @@ export type WallpaperTarget = 'home' | 'lock' | 'both';
 
 export const SYSTEM_ACTIONS = [
   { id: 'theme' as const, label: 'Tema Tampilan' },
+  { id: 'sound' as const, label: 'Suara Navigasi' },
   { id: 'screensaver' as const, label: 'Mode Jam Sekarang' },
   { id: 'settings' as const, label: 'Setelan Android TV' },
 ];

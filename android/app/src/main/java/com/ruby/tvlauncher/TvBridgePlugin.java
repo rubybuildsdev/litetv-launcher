@@ -2,6 +2,8 @@ package com.ruby.tvlauncher;
 
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.SoundPool;
 import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
 import android.content.pm.PackageInfo;
@@ -39,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.xmlpull.v1.XmlPullParser;
 
@@ -46,10 +49,10 @@ import org.xmlpull.v1.XmlPullParser;
 public class TvBridgePlugin extends Plugin {
 
     private static final String ICON_CACHE_DIR = "tv_app_icons";
-    private static final int BANNER_WIDTH = 192;
-    private static final int BANNER_HEIGHT = 108;
-    private static final int ICON_SIZE = 96;
-    private static final int WEBP_QUALITY = 82;
+    private static final int BANNER_WIDTH = 320;
+    private static final int BANNER_HEIGHT = 180;
+    private static final int ICON_SIZE = 144;
+    private static final int WEBP_QUALITY = 92;
 
     private static final class CachedIconEntry {
         final String versionKey;
@@ -79,10 +82,57 @@ public class TvBridgePlugin extends Plugin {
     // yang berjalan bersamaan (mis. 'focus' dan 'visibilitychange' terpicu nyaris
     // berbarengan) bisa saling menghapus file cache yang baru saja ditulis scan lain.
     private final Object scanLock = new Object();
+    private SoundPool soundPool;
+    private int navClickSoundId = 0;
+
+    @Override
+    public void load() {
+        super.load();
+        try {
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            soundPool = new SoundPool.Builder()
+                    .setMaxStreams(4)
+                    .setAudioAttributes(attrs)
+                    .build();
+            navClickSoundId = soundPool.load(getContext(), R.raw.nav_click, 1);
+        } catch (Exception ignored) {
+            soundPool = null;
+            navClickSoundId = 0;
+        }
+    }
+
+    @PluginMethod
+    public void playNavSfx(PluginCall call) {
+        if (soundPool != null && navClickSoundId != 0) {
+            String kind = call.getString("kind", "move");
+            float rate = 1.0f;
+            float vol = 0.55f;
+            if ("select".equals(kind)) {
+                rate = 1.16f;
+                vol = 0.68f;
+            } else if ("back".equals(kind)) {
+                rate = 0.84f;
+                vol = 0.52f;
+            } else if ("chime".equals(kind)) {
+                rate = 1.28f;
+                vol = 0.65f;
+            }
+            soundPool.play(navClickSoundId, vol, vol, 1, 0, rate);
+        }
+        call.resolve();
+    }
 
     @PluginMethod
     public void getInstalledApps(PluginCall call) {
-        bgExecutor.execute(() -> {
+        if (bgExecutor.isShutdown()) {
+            call.reject("Plugin sedang ditutup");
+            return;
+        }
+        try {
+            bgExecutor.execute(() -> {
             synchronized (scanLock) {
                 try {
                     PackageManager pm = getContext().getPackageManager();
@@ -110,6 +160,9 @@ public class TvBridgePlugin extends Plugin {
                 }
             }
         });
+        } catch (RejectedExecutionException e) {
+            call.reject("Plugin sedang ditutup");
+        }
     }
 
     private void collectApps(
@@ -184,8 +237,8 @@ public class TvBridgePlugin extends Plugin {
         }
 
         String prefix = sanitizeKey(pkg) + "_" + sanitizeKey(versionKey) + "_";
-        File bannerFile = new File(cacheDir, prefix + "b.webp");
-        File iconFile = new File(cacheDir, prefix + "i.webp");
+        File bannerFile = new File(cacheDir, prefix + "b2.webp");
+        File iconFile = new File(cacheDir, prefix + "i2.webp");
 
         // 2. Cek disk cache dari sesi sebelumnya (tanpa decode/compress ulang)
         if (bannerFile.exists() && bannerFile.length() > 0) {
@@ -443,7 +496,12 @@ public class TvBridgePlugin extends Plugin {
             }
         }
 
-        bgExecutor.execute(() -> {
+        if (bgExecutor.isShutdown()) {
+            call.reject("Plugin sedang ditutup");
+            return;
+        }
+        try {
+            bgExecutor.execute(() -> {
             try {
                 List<JSObject> collected = fetchChannelsInParallel(channelIds, maxPerChannel);
 
@@ -466,6 +524,9 @@ public class TvBridgePlugin extends Plugin {
                 call.reject("Gagal memuat feed YouTube: " + e.getMessage());
             }
         });
+        } catch (RejectedExecutionException e) {
+            call.reject("Plugin sedang ditutup");
+        }
     }
 
     // Setiap channel diambil lewat koneksi HTTP tersendiri (connect 4.5s + read 5.5s),
@@ -497,7 +558,7 @@ public class TvBridgePlugin extends Plugin {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
-            feedExecutor.shutdown();
+            feedExecutor.shutdownNow();
         }
         return collected;
     }
@@ -597,7 +658,11 @@ public class TvBridgePlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        bgExecutor.shutdown();
+        bgExecutor.shutdownNow();
+        if (soundPool != null) {
+            soundPool.release();
+            soundPool = null;
+        }
         super.handleOnDestroy();
     }
 }

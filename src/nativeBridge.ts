@@ -36,6 +36,7 @@ interface TvBridgePlugin {
   openUrl(options: { url: string }): Promise<void>;
   openLiveTv(): Promise<void>;
   openSettings(options: { target: 'settings' | 'wifi' | 'input' }): Promise<void>;
+  playNavSfx(options: { kind: 'move' | 'select' | 'back' | 'chime' }): Promise<void>;
 }
 
 const TvBridge = registerPlugin<TvBridgePlugin>('TvBridge');
@@ -336,4 +337,9 @@ export async function fetchYouTubeFeed(
   }
 
   return fetchLatest();
+}
+
+export function playNativeSfx(kind: 'move' | 'select' | 'back' | 'chime'): void {
+  if (!isNative) return;
+  void TvBridge.playNavSfx({ kind }).catch(() => {});
 }
