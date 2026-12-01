@@ -13,15 +13,21 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
-            if (this.bridge != null && this.bridge.getWebView() != null) {
-                this.bridge.getWebView().post(() ->
-                    this.bridge.getWebView().evaluateJavascript(
-                        "window.dispatchEvent(new Event('tvBackPressed'));", null
-                    )
-                );
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            int action = event.getAction();
+            if (action == KeyEvent.ACTION_DOWN) {
+                return true;
             }
-            return true;
+            if (action == KeyEvent.ACTION_UP) {
+                if (this.bridge != null && this.bridge.getWebView() != null) {
+                    this.bridge.getWebView().post(() ->
+                        this.bridge.getWebView().evaluateJavascript(
+                            "window.dispatchEvent(new Event('tvBackPressed'));", null
+                        )
+                    );
+                }
+                return true;
+            }
         }
         return super.dispatchKeyEvent(event);
     }

@@ -77,6 +77,7 @@ public class TvBridgePlugin extends Plugin {
     // bgExecutor memindahkan kerja berat itu ke thread sendiri agar thread
     // plugin Capacitor tetap bebas untuk permintaan lain.
     private final ExecutorService bgExecutor = Executors.newFixedThreadPool(3);
+    private final ExecutorService feedExecutor = Executors.newFixedThreadPool(4);
     // Scan daftar aplikasi diserialkan lewat lock ini: pruneStaleCache() menghapus
     // file WebP yang tidak ada di 'activeFiles' hasil scan TERAKHIR, jadi dua scan
     // yang berjalan bersamaan (mis. 'focus' dan 'visibilitychange' terpicu nyaris
@@ -125,6 +126,20 @@ public class TvBridgePlugin extends Plugin {
         call.resolve();
     }
 
+    private static final class PendingApp {
+        final ResolveInfo info;
+        final String pkg;
+        final String versionKey;
+        CachedIconEntry cached;
+        Future<CachedIconEntry> future;
+
+        PendingApp(ResolveInfo info, String pkg, String versionKey) {
+            this.info = info;
+            this.pkg = pkg;
+            this.versionKey = versionKey;
+        }
+    }
+
     @PluginMethod
     public void getInstalledApps(PluginCall call) {
         if (bgExecutor.isShutdown()) {
@@ -133,66 +148,85 @@ public class TvBridgePlugin extends Plugin {
         }
         try {
             bgExecutor.execute(() -> {
-            synchronized (scanLock) {
-                try {
-                    PackageManager pm = getContext().getPackageManager();
-                    File cacheDir = ensureIconCacheDir();
-                    Set<String> seen = new HashSet<>();
-                    Set<String> activeFiles = new HashSet<>();
-                    JSArray apps = new JSArray();
-                    String selfPkg = getContext().getPackageName();
+                synchronized (scanLock) {
+                    try {
+                        PackageManager pm = getContext().getPackageManager();
+                        File cacheDir = ensureIconCacheDir();
+                        Set<String> seen = new HashSet<>();
+                        Set<String> activeFiles = new HashSet<>();
+                        List<PendingApp> pending = new ArrayList<>();
+                        String selfPkg = getContext().getPackageName();
 
-                    Intent leanbackIntent = new Intent(Intent.ACTION_MAIN, null);
-                    leanbackIntent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-                    collectApps(pm, pm.queryIntentActivities(leanbackIntent, 0), selfPkg, cacheDir, seen, activeFiles, apps);
+                        Intent leanbackIntent = new Intent(Intent.ACTION_MAIN, null);
+                        leanbackIntent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+                        collectUniqueApps(pm, pm.queryIntentActivities(leanbackIntent, 0), selfPkg, seen, pending);
 
-                    Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
-                    mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-                    collectApps(pm, pm.queryIntentActivities(mainIntent, 0), selfPkg, cacheDir, seen, activeFiles, apps);
+                        Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+                        mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+                        collectUniqueApps(pm, pm.queryIntentActivities(mainIntent, 0), selfPkg, seen, pending);
 
-                    pruneStaleCache(cacheDir, seen, activeFiles);
+                        // Parallelize only cache-miss WebP generation across feedExecutor (never bgExecutor, to avoid pool deadlock).
+                        for (PendingApp item : pending) {
+                            item.cached = findCachedIcon(item.pkg, item.versionKey, cacheDir);
+                            if (item.cached == null) {
+                                if (!feedExecutor.isShutdown()) {
+                                    try {
+                                        item.future = feedExecutor.submit(() ->
+                                                encodeAndCacheIcon(pm, item.info, item.pkg, item.versionKey, cacheDir));
+                                    } catch (RejectedExecutionException ignored) {
+                                        item.cached = encodeAndCacheIcon(pm, item.info, item.pkg, item.versionKey, cacheDir);
+                                    }
+                                } else {
+                                    item.cached = encodeAndCacheIcon(pm, item.info, item.pkg, item.versionKey, cacheDir);
+                                }
+                            }
+                        }
 
-                    JSObject ret = new JSObject();
-                    ret.put("apps", apps);
-                    call.resolve(ret);
-                } catch (Exception e) {
-                    call.reject("Gagal memuat daftar aplikasi: " + e.getMessage());
+                        JSArray apps = new JSArray();
+                        for (PendingApp item : pending) {
+                            CachedIconEntry entry = item.cached != null ? item.cached : item.future.get();
+                            if (entry.filePath != null && !entry.filePath.isEmpty()) {
+                                activeFiles.add(new File(entry.filePath).getName());
+                            }
+                            JSObject obj = new JSObject();
+                            obj.put("name", item.info.loadLabel(pm).toString());
+                            obj.put("packageName", item.pkg);
+                            obj.put("iconPath", entry.filePath);
+                            obj.put("isBanner", entry.isBanner);
+                            obj.put("versionKey", item.versionKey);
+                            apps.put(obj);
+                        }
+
+                        pruneStaleCache(cacheDir, seen, activeFiles);
+
+                        JSObject ret = new JSObject();
+                        ret.put("apps", apps);
+                        call.resolve(ret);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        call.reject("Gagal memuat daftar aplikasi: " + e.getMessage());
+                    } catch (Exception e) {
+                        call.reject("Gagal memuat daftar aplikasi: " + e.getMessage());
+                    }
                 }
-            }
-        });
+            });
         } catch (RejectedExecutionException e) {
             call.reject("Plugin sedang ditutup");
         }
     }
 
-    private void collectApps(
+    private void collectUniqueApps(
             PackageManager pm,
             List<ResolveInfo> list,
             String selfPkg,
-            File cacheDir,
             Set<String> seen,
-            Set<String> activeFiles,
-            JSArray apps
+            List<PendingApp> out
     ) {
         for (ResolveInfo info : list) {
             String pkg = info.activityInfo.packageName;
             if (pkg.equals(selfPkg) || seen.contains(pkg)) continue;
             seen.add(pkg);
-
-            String versionKey = resolveVersionKey(pm, pkg);
-            CachedIconEntry entry = resolveCachedIcon(pm, info, pkg, versionKey, cacheDir);
-
-            if (entry.filePath != null && !entry.filePath.isEmpty()) {
-                activeFiles.add(new File(entry.filePath).getName());
-            }
-
-            JSObject obj = new JSObject();
-            obj.put("name", info.loadLabel(pm).toString());
-            obj.put("packageName", pkg);
-            obj.put("iconPath", entry.filePath);
-            obj.put("isBanner", entry.isBanner);
-            obj.put("versionKey", versionKey);
-            apps.put(obj);
+            out.add(new PendingApp(info, pkg, resolveVersionKey(pm, pkg)));
         }
     }
 
@@ -208,6 +242,10 @@ public class TvBridgePlugin extends Plugin {
         return value.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
 
+    private String iconCachePrefix(String pkg, String versionKey) {
+        return sanitizeKey(pkg) + "_" + sanitizeKey(versionKey) + "_";
+    }
+
     @SuppressWarnings("deprecation")
     private String resolveVersionKey(PackageManager pm, String pkg) {
         try {
@@ -221,13 +259,7 @@ public class TvBridgePlugin extends Plugin {
         }
     }
 
-    private CachedIconEntry resolveCachedIcon(
-            PackageManager pm,
-            ResolveInfo info,
-            String pkg,
-            String versionKey,
-            File cacheDir
-    ) {
+    private CachedIconEntry findCachedIcon(String pkg, String versionKey, File cacheDir) {
         // 1. Cek in-memory cache (verifikasi versi & file di disk masih ada)
         CachedIconEntry mem = iconCache.get(pkg);
         if (mem != null && versionKey.equals(mem.versionKey)) {
@@ -236,7 +268,7 @@ public class TvBridgePlugin extends Plugin {
             }
         }
 
-        String prefix = sanitizeKey(pkg) + "_" + sanitizeKey(versionKey) + "_";
+        String prefix = iconCachePrefix(pkg, versionKey);
         File bannerFile = new File(cacheDir, prefix + "b2.webp");
         File iconFile = new File(cacheDir, prefix + "i2.webp");
 
@@ -251,6 +283,20 @@ public class TvBridgePlugin extends Plugin {
             iconCache.put(pkg, disk);
             return disk;
         }
+
+        return null;
+    }
+
+    private CachedIconEntry encodeAndCacheIcon(
+            PackageManager pm,
+            ResolveInfo info,
+            String pkg,
+            String versionKey,
+            File cacheDir
+    ) {
+        String prefix = iconCachePrefix(pkg, versionKey);
+        File bannerFile = new File(cacheDir, prefix + "b2.webp");
+        File iconFile = new File(cacheDir, prefix + "i2.webp");
 
         // 3. Cache miss (app baru atau versi berubah): decode, scale, dan simpan WebP ke disk
         Drawable banner = info.activityInfo.loadBanner(pm);
@@ -536,9 +582,8 @@ public class TvBridgePlugin extends Plugin {
     // pemanggilan plugin ini tetap selesai dalam waktu yang wajar meski satu channel lambat.
     private List<JSObject> fetchChannelsInParallel(List<String> channelIds, int maxPerChannel) {
         List<JSObject> collected = new ArrayList<>();
-        if (channelIds.isEmpty()) return collected;
+        if (channelIds.isEmpty() || feedExecutor.isShutdown()) return collected;
 
-        ExecutorService feedExecutor = Executors.newFixedThreadPool(Math.min(channelIds.size(), 6));
         try {
             List<Callable<List<JSObject>>> tasks = new ArrayList<>();
             for (String channelId : channelIds) {
@@ -557,8 +602,8 @@ public class TvBridgePlugin extends Plugin {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } finally {
-            feedExecutor.shutdownNow();
+        } catch (RejectedExecutionException ignored) {
+            // Plugin sedang ditutup
         }
         return collected;
     }
@@ -659,6 +704,7 @@ public class TvBridgePlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         bgExecutor.shutdownNow();
+        feedExecutor.shutdownNow();
         if (soundPool != null) {
             soundPool.release();
             soundPool = null;
