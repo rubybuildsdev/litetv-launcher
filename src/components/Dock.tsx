@@ -1,6 +1,7 @@
 import { memo, type RefObject } from 'react';
+import { pickFocusGlow } from '../appTheme';
 import type { DockActionId, DockActionOption, DockEntry } from '../types';
-import { AppTileVisual, pickFocusGlow } from './AppIcons';
+import { AppTileVisual } from './AppIcons';
 
 interface DockProps {
   dockItems: DockEntry[];
@@ -77,7 +78,6 @@ export const Dock = memo(function Dock({
               focusedIdx !== null && dockItems[focusedIdx]
                 ? `linear-gradient(90deg, transparent 10%, ${pickFocusGlow(dockItems[focusedIdx].packageName)} 50%, transparent 90%)`
                 : 'transparent',
-            transition: 'background 380ms ease',
           }}
           className="pointer-events-none absolute inset-x-8 top-0 h-[2px] rounded-full opacity-80"
         />

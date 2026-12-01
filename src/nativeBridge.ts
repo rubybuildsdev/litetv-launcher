@@ -143,37 +143,55 @@ export function writeCachedApps(apps: InstalledApp[]): void {
   }
 }
 
+let inFlightAppsPromise: Promise<InstalledApp[]> | null = null;
+
 export async function getInstalledApps(
-  onBackgroundUpdate?: (apps: InstalledApp[]) => void
+  onBackgroundUpdate?: (apps: InstalledApp[]) => void,
+  onBackgroundSettled?: () => void
 ): Promise<InstalledApp[]> {
   const cached = readCachedApps();
-  if (!isNative) return cached;
+  if (!isNative) {
+    onBackgroundSettled?.();
+    return cached;
+  }
 
-  const fetchFresh = async (): Promise<InstalledApp[]> => {
-    try {
-      const res = await TvBridge.getInstalledApps();
-      const fresh = (res.apps ?? []).map(hydrateApp);
-      const prevSig = buildAppsSignature(cached);
-      const nextSig = buildAppsSignature(fresh);
-      if (fresh.length > 0 && prevSig !== nextSig) {
-        writeCachedApps(fresh);
-        onBackgroundUpdate?.(fresh);
-      } else if (cached.length === 0 && fresh.length > 0) {
-        writeCachedApps(fresh);
-      }
-      return fresh;
-    } catch {
-      return cached;
+  const runFresh = (): Promise<InstalledApp[]> => {
+    if (inFlightAppsPromise) {
+      return inFlightAppsPromise;
     }
+    const prevSig = buildAppsSignature(cached);
+    inFlightAppsPromise = TvBridge.getInstalledApps()
+      .then((res) => {
+        const fresh = (res.apps ?? []).map(hydrateApp);
+        const nextSig = buildAppsSignature(fresh);
+        if (fresh.length > 0 && prevSig !== nextSig) {
+          writeCachedApps(fresh);
+          onBackgroundUpdate?.(fresh);
+        } else if (cached.length === 0 && fresh.length > 0) {
+          writeCachedApps(fresh);
+        }
+        return fresh;
+      })
+      .catch(() => cached)
+      .finally(() => {
+        inFlightAppsPromise = null;
+      });
+    return inFlightAppsPromise;
   };
 
   if (cached.length > 0) {
     // Tampilkan instan dari cache, lalu refresh diam-diam di background
-    void fetchFresh();
+    void runFresh().finally(() => {
+      onBackgroundSettled?.();
+    });
     return cached;
   }
 
-  return fetchFresh();
+  try {
+    return await runFresh();
+  } finally {
+    onBackgroundSettled?.();
+  }
 }
 
 export async function launchPackage(packageName: string): Promise<void> {
@@ -303,6 +321,10 @@ async function fetchYouTubeFeedViaProxy(
   return merged.slice(0, 16);
 }
 
+function buildYouTubeSignature(items: YouTubeFeedItem[]): string {
+  return items.map((item) => `${item.id}:${item.published}:${item.title}`).join('|');
+}
+
 export async function fetchYouTubeFeed(
   channelIds: string[],
   onBackgroundUpdate?: (items: YouTubeFeedItem[]) => void
@@ -320,7 +342,11 @@ export async function fetchYouTubeFeed(
 
       if (fresh.length > 0) {
         writeCachedYouTubeFeed(channelKey, fresh);
-        onBackgroundUpdate?.(fresh);
+        const prevSig = cached ? buildYouTubeSignature(cached.items) : '';
+        const nextSig = buildYouTubeSignature(fresh);
+        if (prevSig !== nextSig) {
+          onBackgroundUpdate?.(fresh);
+        }
         return fresh;
       }
       return cached?.items ?? [];

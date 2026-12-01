@@ -1,6 +1,7 @@
 import { memo, type RefObject } from 'react';
+import { pickFocusGlow, pickTileBg } from '../appTheme';
 import type { InstalledApp } from '../types';
-import { AppTileVisual, PinStarIcon, pickFocusGlow, pickTileBg } from './AppIcons';
+import { AppTileVisual, PinStarIcon } from './AppIcons';
 
 interface AppGridProps {
   apps: InstalledApp[];
