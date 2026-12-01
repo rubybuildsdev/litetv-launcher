@@ -161,7 +161,7 @@ export function AppTileVisual({
           <path d="M12 12.5h5M12 15.5h3.5" />
         </svg>
         {variant !== 'mini' && (
-          <span className="text-sm font-bold tracking-tight">Live TV</span>
+          <span className="text-sm font-bold tracking-tight whitespace-nowrap">Live TV</span>
         )}
       </div>
     );
@@ -175,7 +175,7 @@ export function AppTileVisual({
           <path d="M11.5 6l7 4-7 4V6Z" fill="#FFFFFF" />
         </svg>
         {variant !== 'mini' && (
-          <span className="text-base font-bold tracking-tight text-slate-900">
+          <span className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
             YouTube
           </span>
         )}
@@ -192,7 +192,7 @@ export function AppTileVisual({
           <path d="M9 12v2M15 12v2" />
         </svg>
         {variant !== 'mini' && (
-          <span className="text-sm font-bold tracking-tight">Bstation</span>
+          <span className="text-sm font-bold tracking-tight whitespace-nowrap">Bstation</span>
         )}
       </div>
     );
@@ -207,7 +207,7 @@ export function AppTileVisual({
           <path d="M9.5 11.5h5" />
         </svg>
         {variant !== 'mini' && (
-          <span className="text-sm font-bold tracking-tight">VLC</span>
+          <span className="text-sm font-bold tracking-tight whitespace-nowrap">VLC</span>
         )}
       </div>
     );
@@ -221,7 +221,7 @@ export function AppTileVisual({
           <path d="M5.4 3.6L14.5 12l-9.1 8.4" stroke="#ffffff" strokeWidth="1.4" />
         </svg>
         {variant !== 'mini' && (
-          <span className="text-sm font-bold tracking-tight">Play Store</span>
+          <span className="text-xs font-bold tracking-tight whitespace-nowrap">Play Store</span>
         )}
       </div>
     );

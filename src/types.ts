@@ -26,6 +26,24 @@ export interface DockEntry {
   isAddBtn?: boolean;
 }
 
+export interface YouTubeChannelPreset {
+  id: string;
+  name: string;
+  category: string;
+  defaultEnabled?: boolean;
+}
+
+export interface YouTubeFeedItem {
+  id: string;
+  videoId: string;
+  title: string;
+  channelName: string;
+  channelId: string;
+  thumbnail: string;
+  published: string;
+  url: string;
+}
+
 export interface TopNavItem {
   id: TopNavId;
   label: string;
@@ -43,7 +61,7 @@ export interface DockActionOption {
 export type Zone = 'top' | 'content';
 export type TabId = 'beranda' | 'aplikasi';
 export type TopNavId = 'beranda' | 'aplikasi' | 'input' | 'wifi' | 'settings';
-export type SettingsSection = 'wallpapers' | 'system';
+export type SettingsSection = 'wallpapers' | 'channels' | 'system';
 export type WallpaperTarget = 'home' | 'lock' | 'both';
 
 export const SYSTEM_ACTIONS = [

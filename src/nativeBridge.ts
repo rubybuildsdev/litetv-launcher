@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import type { InstalledApp } from './types';
+import type { InstalledApp, YouTubeFeedItem } from './types';
 
-export type { InstalledApp };
+export type { InstalledApp, YouTubeFeedItem };
 
 interface NativeInstalledApp {
   name: string;
@@ -20,9 +20,20 @@ interface CachedAppMeta {
   versionKey?: string;
 }
 
+export interface DockSignals {
+  liveTvReady: boolean;
+  liveTvInputCount: number;
+}
+
 interface TvBridgePlugin {
   getInstalledApps(): Promise<{ apps: NativeInstalledApp[] }>;
+  getDockSignals(): Promise<DockSignals>;
+  fetchYouTubeFeed(options: {
+    channelIds: string[];
+    maxPerChannel?: number;
+  }): Promise<{ items: YouTubeFeedItem[] }>;
   launchApp(options: { packageName: string }): Promise<void>;
+  openUrl(options: { url: string }): Promise<void>;
   openLiveTv(): Promise<void>;
   openSettings(options: { target: 'settings' | 'wifi' | 'input' }): Promise<void>;
 }
@@ -33,6 +44,15 @@ export const isNative = Capacitor.isNativePlatform();
 const LEGACY_APPS_CACHE_KEY = 'tv_installed_apps_cache_v2';
 const APPS_CACHE_KEY = 'tv_installed_apps_cache_v3';
 const MAX_CACHE_BYTES = 256 * 1024; // 256 KB batas aman untuk metadata saja
+
+const YT_FEED_CACHE_KEY = 'tv_yt_feed_cache_v1';
+const YT_FEED_TTL_MS = 30 * 60 * 1000; // 30 menit
+
+interface CachedYouTubeFeed {
+  key: string;
+  ts: number;
+  items: YouTubeFeedItem[];
+}
 
 function resolveIconUrl(iconPath?: string, fallbackIcon?: string): string {
   if (iconPath) {
@@ -171,10 +191,149 @@ export async function launchPackage(packageName: string): Promise<void> {
   }
 }
 
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!url) return;
+  if (isNative) {
+    await TvBridge.openUrl({ url });
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
 export async function openTvSystem(target: 'settings' | 'wifi' | 'input'): Promise<void> {
   if (isNative) {
     await TvBridge.openSettings({ target });
   } else {
     console.log('Buka menu sistem:', target);
   }
+}
+
+export async function getDockSignals(): Promise<DockSignals> {
+  if (!isNative) {
+    return { liveTvReady: true, liveTvInputCount: 1 };
+  }
+  try {
+    const res = await TvBridge.getDockSignals();
+    return {
+      liveTvReady: Boolean(res?.liveTvReady),
+      liveTvInputCount: Number(res?.liveTvInputCount ?? 0),
+    };
+  } catch {
+    return { liveTvReady: false, liveTvInputCount: 0 };
+  }
+}
+
+function readCachedYouTubeFeed(channelKey: string): CachedYouTubeFeed | null {
+  try {
+    const raw = localStorage.getItem(YT_FEED_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedYouTubeFeed;
+    if (parsed?.key === channelKey && Array.isArray(parsed.items)) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedYouTubeFeed(key: string, items: YouTubeFeedItem[]): void {
+  try {
+    const payload: CachedYouTubeFeed = { key, ts: Date.now(), items };
+    localStorage.setItem(YT_FEED_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Abaikan jika kuota localStorage penuh
+  }
+}
+
+function parseAtomXml(xmlText: string, channelId: string, maxItems: number): YouTubeFeedItem[] {
+  try {
+    const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+    const entries = Array.from(doc.getElementsByTagName('entry')).slice(0, maxItems);
+    const items: YouTubeFeedItem[] = [];
+
+    for (const entry of entries) {
+      const videoIdEl =
+        entry.getElementsByTagName('yt:videoId')[0] ??
+        entry.getElementsByTagNameNS('*', 'videoId')[0];
+      const videoId = videoIdEl?.textContent?.trim() || '';
+      const title = entry.getElementsByTagName('title')[0]?.textContent?.trim() || '';
+      const published = entry.getElementsByTagName('published')[0]?.textContent?.trim() || '';
+      const authorEl = entry.getElementsByTagName('author')[0];
+      const channelName =
+        authorEl?.getElementsByTagName('name')[0]?.textContent?.trim() || 'YouTube';
+
+      if (!videoId || !title) continue;
+      items.push({
+        id: `${channelId}:${videoId}`,
+        videoId,
+        title,
+        channelName,
+        channelId,
+        thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+        published,
+        url: `https://www.youtube.com/watch?v=${videoId}`,
+      });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchYouTubeFeedViaProxy(
+  channelIds: string[],
+  maxPerChannel = 4
+): Promise<YouTubeFeedItem[]> {
+  const results = await Promise.allSettled(
+    channelIds.map(async (channelId) => {
+      const res = await fetch(`/yt-rss?channel_id=${encodeURIComponent(channelId)}`);
+      if (!res.ok) return [];
+      const xml = await res.text();
+      return parseAtomXml(xml, channelId, maxPerChannel);
+    })
+  );
+
+  const merged: YouTubeFeedItem[] = [];
+  for (const r of results) {
+    if (r.status === 'fulfilled') merged.push(...r.value);
+  }
+  merged.sort((a, b) => b.published.localeCompare(a.published));
+  return merged.slice(0, 16);
+}
+
+export async function fetchYouTubeFeed(
+  channelIds: string[],
+  onBackgroundUpdate?: (items: YouTubeFeedItem[]) => void
+): Promise<YouTubeFeedItem[]> {
+  if (channelIds.length === 0) return [];
+  const channelKey = [...channelIds].sort().join(',');
+  const cached = readCachedYouTubeFeed(channelKey);
+  const isFresh = cached !== null && Date.now() - cached.ts < YT_FEED_TTL_MS;
+
+  const fetchLatest = async (): Promise<YouTubeFeedItem[]> => {
+    try {
+      const fresh = isNative
+        ? (await TvBridge.fetchYouTubeFeed({ channelIds, maxPerChannel: 4 })).items ?? []
+        : await fetchYouTubeFeedViaProxy(channelIds, 4);
+
+      if (fresh.length > 0) {
+        writeCachedYouTubeFeed(channelKey, fresh);
+        onBackgroundUpdate?.(fresh);
+        return fresh;
+      }
+      return cached?.items ?? [];
+    } catch {
+      return cached?.items ?? [];
+    }
+  };
+
+  if (cached && cached.items.length > 0) {
+    if (!isFresh) {
+      void fetchLatest();
+    }
+    return cached.items;
+  }
+
+  return fetchLatest();
 }

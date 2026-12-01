@@ -4,11 +4,16 @@ import { pickFocusGlow, pickTileBg } from './components/AppIcons';
 import { HomeClockBlock, LockClockScreen } from './components/Clock';
 import { Dock } from './components/Dock';
 import { FavoritePickerModal } from './components/FavoritePickerModal';
+import { RecentAppsRow } from './components/RecentAppsRow';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { TopNav } from './components/TopNav';
+import { YouTubeFeedRow } from './components/YouTubeFeedRow';
 import {
+  fetchYouTubeFeed,
+  getDockSignals,
   getInstalledApps,
   launchPackage,
+  openExternalUrl,
   openTvSystem,
   readCachedApps,
 } from './nativeBridge';
@@ -23,11 +28,16 @@ import {
   type TopNavItem,
   type WallpaperTarget,
   type WeatherInfo,
+  type YouTubeFeedItem,
   type Zone,
 } from './types';
 import { WALLPAPERS } from './wallpapers';
+import { DEFAULT_ENABLED_YT_CHANNELS, YOUTUBE_CHANNEL_PRESETS } from './youtubeChannels';
 
 const FAVORITES_STORAGE_KEY = 'tv_favorite_dock_pkgs_v2';
+const RECENT_APPS_STORAGE_KEY = 'tv_recent_apps_v1';
+const YT_CHANNELS_STORAGE_KEY = 'tv_yt_channels_v1';
+const MAX_RECENT_APPS = 8;
 const DEFAULT_FAVORITE_KEYS = [
   'youtube.tv',
   'youtube',
@@ -55,6 +65,16 @@ const PREVIEW_FALLBACK_APPS: InstalledApp[] = [
 const PICKER_COLS = 4;
 const APP_GRID_COLS = 5;
 const LONG_PRESS_MS = 550;
+const LAUNCH_FEEDBACK_MS = 120;
+
+type TimeOfDay = 'pagi' | 'siang' | 'sore' | 'malam';
+
+function resolveTimeOfDay(hour: number): TimeOfDay {
+  if (hour >= 5 && hour < 11) return 'pagi';
+  if (hour >= 11 && hour < 16) return 'siang';
+  if (hour >= 16 && hour < 19) return 'sore';
+  return 'malam';
+}
 const AUTO_GEO_CACHE_KEY = 'tv_auto_geo_v1';
 
 interface GeoLocation {
@@ -213,14 +233,44 @@ export default function App() {
   const [zone, setZone] = useState<Zone>('content');
   const [activeTab, setActiveTab] = useState<TabId>('beranda');
   const [topIdx, setTopIdx] = useState(0);
+  const [homeRow, setHomeRow] = useState<'dock' | 'recent' | 'youtube'>('dock');
   const [dockIdx, setDockIdx] = useState(0);
+  const [recentIdx, setRecentIdx] = useState(0);
+  const [ytIdx, setYtIdx] = useState(0);
+  const [ytItems, setYtItems] = useState<YouTubeFeedItem[]>([]);
+  const [launchingYtId, setLaunchingYtId] = useState<string | null>(null);
+  const [enabledChannelIds, setEnabledChannelIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(YT_CHANNELS_STORAGE_KEY);
+      if (!raw) return DEFAULT_ENABLED_YT_CHANNELS;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((id): id is string => typeof id === 'string')
+        : DEFAULT_ENABLED_YT_CHANNELS;
+    } catch {
+      return DEFAULT_ENABLED_YT_CHANNELS;
+    }
+  });
   const [appGridIdx, setAppGridIdx] = useState(0);
+  const [recentPkgs, setRecentPkgs] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_APPS_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
   const [isIdle, setIsIdle] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [longPressTarget, setLongPressTarget] = useState<{
     surface: 'dock' | 'grid';
     index: number;
   } | null>(null);
+  const [launchingPkg, setLaunchingPkg] = useState<string | null>(null);
+  const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() => resolveTimeOfDay(new Date().getHours()));
+  const [liveTvOnAir, setLiveTvOnAir] = useState(false);
 
   const [homeWpId, setHomeWpId] = useState<string>(
     () => localStorage.getItem('tv_home_wp_vec') || WALLPAPERS[0]?.id || ''
@@ -245,8 +295,59 @@ export default function App() {
   const selectTab = useCallback((tab: TabId) => {
     if (tab === 'aplikasi') {
       setAppGridIdx(0);
+    } else {
+      setHomeRow('dock');
     }
     setActiveTab(tab);
+  }, []);
+
+  const launchAndTrack = useCallback((packageName: string) => {
+    if (packageName && packageName !== '__ADD_FAV__') {
+      setRecentPkgs((prev) => {
+        const next = [packageName, ...prev.filter((p) => p !== packageName)].slice(0, MAX_RECENT_APPS);
+        try {
+          localStorage.setItem(RECENT_APPS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // Abaikan jika localStorage penuh
+        }
+        return next;
+      });
+    }
+
+    if (launchTimerRef.current) clearTimeout(launchTimerRef.current);
+    if (launchClearRef.current) clearTimeout(launchClearRef.current);
+    setLaunchingPkg(packageName);
+    launchTimerRef.current = setTimeout(() => {
+      void launchPackage(packageName);
+    }, LAUNCH_FEEDBACK_MS);
+    launchClearRef.current = setTimeout(() => {
+      setLaunchingPkg(null);
+    }, LAUNCH_FEEDBACK_MS + 160);
+  }, []);
+
+  const toggleChannel = useCallback((channelId: string) => {
+    setEnabledChannelIds((prev) => {
+      const exists = prev.includes(channelId);
+      const next = exists ? prev.filter((id) => id !== channelId) : [...prev, channelId];
+      try {
+        localStorage.setItem(YT_CHANNELS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Abaikan jika localStorage penuh
+      }
+      return next;
+    });
+  }, []);
+
+  const launchYouTubeVideo = useCallback((item: YouTubeFeedItem) => {
+    if (launchTimerRef.current) clearTimeout(launchTimerRef.current);
+    if (launchClearRef.current) clearTimeout(launchClearRef.current);
+    setLaunchingYtId(item.id);
+    launchTimerRef.current = setTimeout(() => {
+      void openExternalUrl(item.url);
+    }, LAUNCH_FEEDBACK_MS);
+    launchClearRef.current = setTimeout(() => {
+      setLaunchingYtId(null);
+    }, LAUNCH_FEEDBACK_MS + 160);
   }, []);
 
   const [dockActionTarget, setDockActionTarget] = useState<{
@@ -259,19 +360,31 @@ export default function App() {
   const [pickerIdx, setPickerIdx] = useState(0);
 
   const [showSettings, setShowSettings] = useState(false);
+  const [channelsExpanded, setChannelsExpanded] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('wallpapers');
   const [settingsIdx, setSettingsIdx] = useState(0);
 
   const dockScrollRef = useRef<HTMLDivElement | null>(null);
   const dockItemRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const homeScrollRef = useRef<HTMLDivElement | null>(null);
+  const recentSectionRef = useRef<HTMLDivElement | null>(null);
+  const ytSectionRef = useRef<HTMLDivElement | null>(null);
+  const recentScrollRef = useRef<HTMLDivElement | null>(null);
+  const recentItemRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const ytScrollRef = useRef<HTMLDivElement | null>(null);
+  const ytItemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const appCardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const pickerItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const wpRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const channelHeaderRef = useRef<HTMLButtonElement | null>(null);
+  const channelRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const systemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const launchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const launchClearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -385,8 +498,43 @@ export default function App() {
     return [liveTvItem, ...pinnedApps, addButtonItem];
   }, [activeFavoritePkgs, allAppsList]);
 
+  const recentItems = useMemo<DockEntry[]>(() => {
+    return recentPkgs
+      .map((pkg): DockEntry | null => {
+        if (pkg === '__LIVE_TV__') {
+          return {
+            id: 'livetv',
+            name: 'Live TV',
+            packageName: '__LIVE_TV__',
+            icon: '',
+            tileBg: pickTileBg('__LIVE_TV__'),
+            isLiveTv: true,
+          };
+        }
+        const app = allAppsList.find((a) => a.packageName === pkg);
+        if (!app) return null;
+        return {
+          id: app.packageName,
+          name: app.name,
+          packageName: app.packageName,
+          icon: app.icon,
+          isBanner: app.isBanner,
+          tileBg: pickTileBg(app.packageName, app.isBanner),
+        };
+      })
+      .filter((item): item is DockEntry => item !== null);
+  }, [recentPkgs, allAppsList]);
+
   const safeDockIdx = Math.min(dockIdx, Math.max(dockItems.length - 1, 0));
+  const safeRecentIdx = Math.min(recentIdx, Math.max(recentItems.length - 1, 0));
+  const safeYtIdx = Math.min(ytIdx, Math.max(ytItems.length - 1, 0));
   const safeAppGridIdx = Math.min(appGridIdx, Math.max(allAppsList.length - 1, 0));
+  const activeHomeRow: 'dock' | 'recent' | 'youtube' =
+    homeRow === 'youtube' && ytItems.length > 0
+      ? 'youtube'
+      : homeRow === 'recent' && recentItems.length > 0
+        ? 'recent'
+        : 'dock';
 
   const dockActionOptions = useMemo<DockActionOption[]>(() => {
     if (!dockActionTarget) return [];
@@ -425,6 +573,7 @@ export default function App() {
     if (
       activeTab === 'beranda' &&
       zone === 'content' &&
+      activeHomeRow === 'dock' &&
       !showSettings &&
       !showFavPicker &&
       !dockActionTarget
@@ -436,7 +585,80 @@ export default function App() {
         container.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
       }
     }
-  }, [activeTab, zone, safeDockIdx, showSettings, showFavPicker, dockActionTarget, dockItems.length]);
+  }, [activeTab, zone, activeHomeRow, safeDockIdx, showSettings, showFavPicker, dockActionTarget, dockItems.length]);
+
+  useEffect(() => {
+    if (
+      activeTab === 'beranda' &&
+      zone === 'content' &&
+      activeHomeRow === 'recent' &&
+      !showSettings &&
+      !showFavPicker &&
+      !dockActionTarget
+    ) {
+      const container = recentScrollRef.current;
+      const el = recentItemRefs.current[safeRecentIdx];
+      if (container && el) {
+        const left = el.offsetLeft - (container.clientWidth - el.offsetWidth) / 2;
+        container.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
+      }
+    }
+  }, [activeTab, zone, activeHomeRow, safeRecentIdx, showSettings, showFavPicker, dockActionTarget, recentItems.length]);
+
+  useEffect(() => {
+    if (
+      activeTab === 'beranda' &&
+      zone === 'content' &&
+      activeHomeRow === 'youtube' &&
+      !showSettings &&
+      !showFavPicker &&
+      !dockActionTarget
+    ) {
+      const container = ytScrollRef.current;
+      const el = ytItemRefs.current[safeYtIdx];
+      if (container && el) {
+        const left = el.offsetLeft - (container.clientWidth - el.offsetWidth) / 2;
+        container.scrollTo({ left: Math.max(left, 0), behavior: 'smooth' });
+      }
+    }
+  }, [activeTab, zone, activeHomeRow, safeYtIdx, showSettings, showFavPicker, dockActionTarget, ytItems.length]);
+
+  useEffect(() => {
+    if (activeTab !== 'beranda') return;
+    if (zone === 'top' || activeHomeRow === 'dock') {
+      homeScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (activeHomeRow === 'recent') {
+      recentSectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } else if (activeHomeRow === 'youtube') {
+      ytSectionRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeTab, zone, activeHomeRow]);
+
+  useEffect(() => {
+    if (enabledChannelIds.length === 0) {
+      setYtItems([]);
+      return;
+    }
+    let cancelled = false;
+    const syncFeed = () => {
+      void fetchYouTubeFeed(enabledChannelIds, (updated) => {
+        if (!cancelled) setYtItems(updated);
+      }).then((initial) => {
+        if (!cancelled) setYtItems(initial);
+      });
+    };
+    syncFeed();
+    const interval = setInterval(syncFeed, 30 * 60 * 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncFeed();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [enabledChannelIds]);
 
   const applyWallpaper = useCallback((id: string, target: WallpaperTarget) => {
     if (target === 'home' || target === 'both') {
@@ -470,6 +692,28 @@ export default function App() {
     void fetchWeather();
     const interval = setInterval(fetchWeather, 30 * 60 * 1000);
     return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const syncTimeOfDay = () => setTimeOfDay(resolveTimeOfDay(new Date().getHours()));
+    const interval = setInterval(syncTimeOfDay, 15 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const syncSignals = () => {
+      void getDockSignals().then((sig) => setLiveTvOnAir(sig.liveTvReady));
+    };
+    syncSignals();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncSignals();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (launchTimerRef.current) clearTimeout(launchTimerRef.current);
+      if (launchClearRef.current) clearTimeout(launchClearRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -557,6 +801,11 @@ export default function App() {
     let targetEl: HTMLButtonElement | null = null;
     if (settingsSection === 'wallpapers') {
       targetEl = wpRefs.current[settingsIdx] ?? null;
+    } else if (settingsSection === 'channels') {
+      targetEl =
+        settingsIdx === 0
+          ? channelHeaderRef.current
+          : channelRefs.current[settingsIdx - 1] ?? null;
     } else if (settingsSection === 'system') {
       targetEl = systemRefs.current[settingsIdx] ?? null;
     }
@@ -576,15 +825,24 @@ export default function App() {
     pendingWpId,
     wpTargetIdx,
     showSettings,
+    channelsExpanded,
     settingsSection,
     settingsIdx,
     zone,
     topIdx,
     activeTab,
+    activeHomeRow,
     safeDockIdx,
+    safeRecentIdx,
+    safeYtIdx,
     safeAppGridIdx,
     dockItems,
+    recentItems,
+    ytItems,
     allAppsList,
+    launchAndTrack,
+    toggleChannel,
+    launchYouTubeVideo,
     toggleFavoritePkg,
     openFavoritePicker,
     showToast,
@@ -604,15 +862,24 @@ export default function App() {
       pendingWpId,
       wpTargetIdx,
       showSettings,
+      channelsExpanded,
       settingsSection,
       settingsIdx,
       zone,
       topIdx,
       activeTab,
+      activeHomeRow,
       safeDockIdx,
+      safeRecentIdx,
+      safeYtIdx,
       safeAppGridIdx,
       dockItems,
+      recentItems,
+      ytItems,
       allAppsList,
+      launchAndTrack,
+      toggleChannel,
+      launchYouTubeVideo,
       toggleFavoritePkg,
       openFavoritePicker,
       showToast,
@@ -642,15 +909,24 @@ export default function App() {
         pendingWpId: curPendingWpId,
         wpTargetIdx: curWpTargetIdx,
         showSettings: curShowSettings,
+        channelsExpanded: curChannelsExpanded,
         settingsSection: curSettingsSection,
         settingsIdx: curSettingsIdx,
         zone: curZone,
         topIdx: curTopIdx,
         activeTab: curActiveTab,
+        activeHomeRow: curHomeRow,
         safeDockIdx: curSafeDockIdx,
+        safeRecentIdx: curSafeRecentIdx,
+        safeYtIdx: curSafeYtIdx,
         safeAppGridIdx: curSafeAppGridIdx,
         dockItems: curDockItems,
+        recentItems: curRecentItems,
+        ytItems: curYtItems,
         allAppsList: curAllAppsList,
+        launchAndTrack: curLaunchAndTrack,
+        toggleChannel: curToggleChannel,
+        launchYouTubeVideo: curLaunchYouTubeVideo,
         toggleFavoritePkg: curToggleFavoritePkg,
         openFavoritePicker: curOpenFavoritePicker,
         toggleTheme: curToggleTheme,
@@ -738,21 +1014,41 @@ export default function App() {
 
         if (isBack) {
           e.preventDefault();
-          setShowSettings(false);
+          if (curChannelsExpanded) {
+            setChannelsExpanded(false);
+            if (curSettingsSection === 'channels') setSettingsIdx(0);
+          } else {
+            setShowSettings(false);
+          }
           return;
         }
 
         if (key === 'ArrowDown') {
           e.preventDefault();
           if (curSettingsSection === 'wallpapers') {
-            setSettingsSection('system');
+            setSettingsSection('channels');
             setSettingsIdx(0);
+          } else if (curSettingsSection === 'channels') {
+            const maxChannelIdx = curChannelsExpanded ? YOUTUBE_CHANNEL_PRESETS.length : 0;
+            if (curSettingsIdx < maxChannelIdx) {
+              setSettingsIdx((prev) => prev + 1);
+            } else {
+              setSettingsSection('system');
+              setSettingsIdx(0);
+            }
           } else {
             setSettingsIdx((prev) => Math.min(prev + 1, SYSTEM_ACTIONS.length - 1));
           }
         } else if (key === 'ArrowUp') {
           e.preventDefault();
           if (curSettingsSection === 'system') {
+            if (curSettingsIdx > 0) {
+              setSettingsIdx((prev) => prev - 1);
+            } else {
+              setSettingsSection('channels');
+              setSettingsIdx(curChannelsExpanded ? YOUTUBE_CHANNEL_PRESETS.length : 0);
+            }
+          } else if (curSettingsSection === 'channels') {
             if (curSettingsIdx > 0) {
               setSettingsIdx((prev) => prev - 1);
             } else if (WALLPAPERS.length > 0) {
@@ -764,14 +1060,28 @@ export default function App() {
           e.preventDefault();
           if (curSettingsSection === 'wallpapers') {
             setSettingsIdx((prev) => Math.min(prev + 1, WALLPAPERS.length - 1));
-          } else if (SYSTEM_ACTIONS[curSettingsIdx]?.id === 'theme') {
+          } else if (
+            curSettingsSection === 'channels' &&
+            curChannelsExpanded &&
+            curSettingsIdx > 0 &&
+            YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1]
+          ) {
+            curToggleChannel(YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1].id);
+          } else if (curSettingsSection === 'system' && SYSTEM_ACTIONS[curSettingsIdx]?.id === 'theme') {
             curToggleTheme();
           }
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
           if (curSettingsSection === 'wallpapers') {
             setSettingsIdx((prev) => Math.max(prev - 1, 0));
-          } else if (SYSTEM_ACTIONS[curSettingsIdx]?.id === 'theme') {
+          } else if (
+            curSettingsSection === 'channels' &&
+            curChannelsExpanded &&
+            curSettingsIdx > 0 &&
+            YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1]
+          ) {
+            curToggleChannel(YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1].id);
+          } else if (curSettingsSection === 'system' && SYSTEM_ACTIONS[curSettingsIdx]?.id === 'theme') {
             curToggleTheme();
           }
         } else if (isOk) {
@@ -779,6 +1089,12 @@ export default function App() {
           if (curSettingsSection === 'wallpapers' && WALLPAPERS[curSettingsIdx]) {
             setWpTargetIdx(2);
             setPendingWpId(WALLPAPERS[curSettingsIdx].id);
+          } else if (curSettingsSection === 'channels') {
+            if (curSettingsIdx === 0) {
+              setChannelsExpanded((prev) => !prev);
+            } else if (curChannelsExpanded && YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1]) {
+              curToggleChannel(YOUTUBE_CHANNEL_PRESETS[curSettingsIdx - 1].id);
+            }
           } else if (curSettingsSection === 'system') {
             const act = SYSTEM_ACTIONS[curSettingsIdx].id;
             if (act === 'theme') {
@@ -821,6 +1137,7 @@ export default function App() {
             setZone('content');
           } else if (nav.id === 'settings') {
             setPendingWpId(null);
+            setChannelsExpanded(false);
             setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
             setSettingsIdx(0);
             setShowSettings(true);
@@ -836,18 +1153,65 @@ export default function App() {
         return;
       }
 
-      const isDock = curActiveTab === 'beranda';
+      const isBeranda = curActiveTab === 'beranda';
+      const isRecentRow = isBeranda && curHomeRow === 'recent';
+      const isYtRow = isBeranda && curHomeRow === 'youtube';
+
+      if (isBeranda && key === 'ArrowDown') {
+        if (!isRecentRow && !isYtRow) {
+          if (curRecentItems.length > 0) {
+            e.preventDefault();
+            setRecentIdx((prev) => Math.min(prev, curRecentItems.length - 1));
+            setHomeRow('recent');
+            return;
+          }
+          if (curYtItems.length > 0) {
+            e.preventDefault();
+            setYtIdx((prev) => Math.min(prev, curYtItems.length - 1));
+            setHomeRow('youtube');
+            return;
+          }
+        } else if (isRecentRow && curYtItems.length > 0) {
+          e.preventDefault();
+          setYtIdx((prev) => Math.min(prev, curYtItems.length - 1));
+          setHomeRow('youtube');
+          return;
+        }
+      }
+
       const navResult = moveGridIndex(
-        isDock ? curSafeDockIdx : curSafeAppGridIdx,
-        isDock ? curDockItems.length : curAllAppsList.length,
-        isDock ? Math.max(curDockItems.length, 1) : APP_GRID_COLS,
+        isYtRow
+          ? curSafeYtIdx
+          : isRecentRow
+            ? curSafeRecentIdx
+            : isBeranda
+              ? curSafeDockIdx
+              : curSafeAppGridIdx,
+        isYtRow
+          ? curYtItems.length
+          : isRecentRow
+            ? curRecentItems.length
+            : isBeranda
+              ? curDockItems.length
+              : curAllAppsList.length,
+        isYtRow
+          ? Math.max(curYtItems.length, 1)
+          : isRecentRow
+            ? Math.max(curRecentItems.length, 1)
+            : isBeranda
+              ? Math.max(curDockItems.length, 1)
+              : APP_GRID_COLS,
         key,
-        !isDock
+        !isBeranda
       );
 
       if (navResult.kind === 'move') {
         e.preventDefault();
-        if (isDock) {
+        if (isYtRow) {
+          setYtIdx(navResult.nextIndex);
+        } else if (isRecentRow) {
+          setRecentIdx(navResult.nextIndex);
+        } else if (isBeranda) {
           setDockIdx(navResult.nextIndex);
         } else {
           setAppGridIdx(navResult.nextIndex);
@@ -857,8 +1221,14 @@ export default function App() {
 
       if (navResult.kind === 'exit-top') {
         e.preventDefault();
-        setTopIdx(isDock ? 0 : 1);
-        setZone('top');
+        if (isYtRow) {
+          setHomeRow(curRecentItems.length > 0 ? 'recent' : 'dock');
+        } else if (isRecentRow) {
+          setHomeRow('dock');
+        } else {
+          setTopIdx(isBeranda ? 0 : 1);
+          setZone('top');
+        }
         return;
       }
 
@@ -866,7 +1236,17 @@ export default function App() {
         e.preventDefault();
         if (e.repeat) return;
 
-        if (isDock) {
+        if (isYtRow) {
+          const ytItem = curYtItems[curSafeYtIdx];
+          if (!ytItem) return;
+          longPressTriggeredRef.current = true;
+          curLaunchYouTubeVideo(ytItem);
+        } else if (isRecentRow) {
+          const item = curRecentItems[curSafeRecentIdx];
+          if (!item) return;
+          longPressTriggeredRef.current = true;
+          curLaunchAndTrack(item.packageName);
+        } else if (isBeranda) {
           const item = curDockItems[curSafeDockIdx];
           if (!item) return;
 
@@ -885,7 +1265,7 @@ export default function App() {
             if (item.isAddBtn) {
               curOpenFavoritePicker();
             } else {
-              void launchPackage(item.packageName);
+              curLaunchAndTrack(item.packageName);
             }
           }
         } else {
@@ -904,7 +1284,10 @@ export default function App() {
             );
           }, LONG_PRESS_MS);
         }
-      } else if (!isDock && isBack) {
+      } else if ((isRecentRow || isYtRow) && isBack) {
+        e.preventDefault();
+        setHomeRow('dock');
+      } else if (!isBeranda && isBack) {
         e.preventDefault();
         selectTab('beranda');
         setTopIdx(0);
@@ -928,10 +1311,12 @@ export default function App() {
         showSettings: curShowSettings,
         zone: curZone,
         activeTab: curActiveTab,
+        activeHomeRow: curHomeRow,
         safeDockIdx: curSafeDockIdx,
         safeAppGridIdx: curSafeAppGridIdx,
         dockItems: curDockItems,
         allAppsList: curAllAppsList,
+        launchAndTrack: curLaunchAndTrack,
       } = keyStateRef.current;
 
       if (
@@ -946,14 +1331,16 @@ export default function App() {
       }
 
       if (curActiveTab === 'beranda') {
-        const item = curDockItems[curSafeDockIdx];
-        if (item && !item.isAddBtn) {
-          void launchPackage(item.packageName);
+        if (curHomeRow === 'dock') {
+          const item = curDockItems[curSafeDockIdx];
+          if (item && !item.isAddBtn) {
+            curLaunchAndTrack(item.packageName);
+          }
         }
       } else {
         const target = curAllAppsList[curSafeAppGridIdx];
         if (target) {
-          void launchPackage(target.packageName);
+          curLaunchAndTrack(target.packageName);
         }
       }
     };
@@ -983,6 +1370,7 @@ export default function App() {
     setDockActionTarget(null);
     setShowFavPicker(false);
     setPendingWpId(null);
+    setChannelsExpanded(false);
     setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
     setSettingsIdx(0);
     setShowSettings(true);
@@ -995,17 +1383,19 @@ export default function App() {
 
   const handleDockItemClick = useCallback(
     (idx: number, item: DockEntry) => {
+      setHomeRow('dock');
       setDockIdx(idx);
       if (item.isAddBtn) {
         openFavoritePicker();
       } else {
-        void launchPackage(item.packageName);
+        launchAndTrack(item.packageName);
       }
     },
-    [openFavoritePicker]
+    [openFavoritePicker, launchAndTrack]
   );
 
   const handleDockItemContextMenu = useCallback((idx: number, item: DockEntry) => {
+    setHomeRow('dock');
     setDockIdx(idx);
     setDockActionIdx(2);
     setDockActionTarget({
@@ -1014,9 +1404,30 @@ export default function App() {
     });
   }, []);
 
-  const handleGridLaunchApp = useCallback((packageName: string) => {
-    void launchPackage(packageName);
-  }, []);
+  const handleRecentItemClick = useCallback(
+    (idx: number, item: DockEntry) => {
+      setHomeRow('recent');
+      setRecentIdx(idx);
+      launchAndTrack(item.packageName);
+    },
+    [launchAndTrack]
+  );
+
+  const handleYouTubeItemClick = useCallback(
+    (idx: number, item: YouTubeFeedItem) => {
+      setHomeRow('youtube');
+      setYtIdx(idx);
+      launchYouTubeVideo(item);
+    },
+    [launchYouTubeVideo]
+  );
+
+  const handleGridLaunchApp = useCallback(
+    (packageName: string) => {
+      launchAndTrack(packageName);
+    },
+    [launchAndTrack]
+  );
 
   const handleGridTogglePinApp = useCallback(
     (app: InstalledApp) => {
@@ -1040,20 +1451,54 @@ export default function App() {
 
   const focusedPkg =
     activeTab === 'beranda'
-      ? dockItems[safeDockIdx]?.packageName
+      ? activeHomeRow === 'recent'
+        ? recentItems[safeRecentIdx]?.packageName
+        : dockItems[safeDockIdx]?.packageName
       : allAppsList[safeAppGridIdx]?.packageName;
   const focusedAmbientGlow = focusedPkg ? pickFocusGlow(focusedPkg) : 'rgba(59, 130, 246, 0.35)';
 
-  const parallaxX = activeTab === 'beranda' ? Math.max(Math.min((safeDockIdx - 2) * -4, 12), -12) : 0;
+  const activeColIdx =
+    activeTab === 'beranda'
+      ? activeHomeRow === 'youtube'
+        ? safeYtIdx
+        : activeHomeRow === 'recent'
+          ? safeRecentIdx
+          : safeDockIdx
+      : safeAppGridIdx % APP_GRID_COLS;
+  const parallaxX = Math.max(Math.min((activeColIdx - 2) * -12, 36), -36);
+  const parallaxY =
+    zone === 'top'
+      ? 10
+      : activeTab === 'beranda' && activeHomeRow === 'youtube'
+        ? -22
+        : activeTab === 'beranda' && activeHomeRow === 'recent'
+          ? -12
+          : 0;
+
   const hasOverlay = showSettings || showFavPicker || Boolean(dockActionTarget);
   const topFocusedIdx = !hasOverlay && zone === 'top' ? topIdx : null;
-  const dockFocusedIdx = !hasOverlay && zone === 'content' && activeTab === 'beranda' ? safeDockIdx : null;
+  const dockFocusedIdx =
+    !hasOverlay && zone === 'content' && activeTab === 'beranda' && activeHomeRow === 'dock'
+      ? safeDockIdx
+      : null;
+  const recentFocusedIdx =
+    !hasOverlay && zone === 'content' && activeTab === 'beranda' && activeHomeRow === 'recent'
+      ? safeRecentIdx
+      : null;
+  const ytFocusedIdx =
+    !hasOverlay && zone === 'content' && activeTab === 'beranda' && activeHomeRow === 'youtube'
+      ? safeYtIdx
+      : null;
   const gridFocusedIdx = !hasOverlay && zone === 'content' && activeTab === 'aplikasi' ? safeAppGridIdx : null;
   const dockLongPressIdx = longPressTarget?.surface === 'dock' ? longPressTarget.index : null;
   const gridLongPressIdx = longPressTarget?.surface === 'grid' ? longPressTarget.index : null;
 
+  const lastOpenedPkg = recentItems[0]?.packageName ?? null;
+  const lastOpenedAppName = recentItems[0]?.name ?? null;
+
   return (
     <div
+      data-time-of-day={timeOfDay}
       style={{ backgroundColor: 'var(--tv-canvas)', color: 'var(--tv-text)' }}
       className={`relative h-screen w-screen overflow-hidden px-10 pt-6 pb-6 flex flex-col justify-between select-none ${
         theme === 'light' ? 'tv-light' : ''
@@ -1064,12 +1509,13 @@ export default function App() {
           src={activeHomeWp.src}
           alt={activeHomeWp.name}
           style={{
-            transform: `translate3d(${parallaxX}px, 0, 0) scale(1.08)`,
-            transition: 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transform: `translate3d(${parallaxX}px, ${parallaxY}px, 0) scale(1.12)`,
+            transition: 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
           className="absolute inset-0 w-full h-full object-cover pointer-events-none"
         />
       )}
+      <div aria-hidden="true" className="absolute inset-0 tv-time-overlay pointer-events-none" />
       <div className="absolute inset-0 tv-aurora pointer-events-none" />
       <div
         aria-hidden="true"
@@ -1095,22 +1541,59 @@ export default function App() {
 
       {/* Main Surface */}
       {activeTab === 'beranda' ? (
-        <div key="beranda" className="tv-view-enter relative z-10 flex-1 flex flex-col justify-between min-h-0">
-          <HomeClockBlock weather={weather} />
+        <div
+          key="beranda"
+          ref={homeScrollRef}
+          className="tv-view-enter relative z-10 flex-1 overflow-y-auto no-scrollbar min-h-0 -mx-8 px-8"
+        >
+          {/* Lapisan 1: Hero Jam + Dock memenuhi layar utama secara lapang */}
+          <div className="min-h-full flex flex-col justify-between pb-1">
+            <HomeClockBlock weather={weather} lastOpenedAppName={lastOpenedAppName} />
 
-          <Dock
-            dockItems={dockItems}
-            focusedIdx={dockFocusedIdx}
-            longPressIdx={dockLongPressIdx}
-            dockActionTarget={dockActionTarget}
-            dockActionOptions={dockActionOptions}
-            dockActionIdx={dockActionIdx}
-            dockScrollRef={dockScrollRef}
-            dockItemRefs={dockItemRefs}
-            onExecuteDockAction={executeDockAction}
-            onItemClick={handleDockItemClick}
-            onItemContextMenu={handleDockItemContextMenu}
-          />
+            <Dock
+              dockItems={dockItems}
+              focusedIdx={dockFocusedIdx}
+              longPressIdx={dockLongPressIdx}
+              launchingPkg={launchingPkg}
+              liveTvOnAir={liveTvOnAir}
+              lastOpenedPkg={lastOpenedPkg}
+              dockActionTarget={dockActionTarget}
+              dockActionOptions={dockActionOptions}
+              dockActionIdx={dockActionIdx}
+              dockScrollRef={dockScrollRef}
+              dockItemRefs={dockItemRefs}
+              onExecuteDockAction={executeDockAction}
+              onItemClick={handleDockItemClick}
+              onItemContextMenu={handleDockItemContextMenu}
+            />
+          </div>
+
+          {/* Lapisan 2: Terakhir Dibuka & YouTube Favorit saat scroll ke bawah */}
+          {(recentItems.length > 0 || ytItems.length > 0) && (
+            <div className="pt-2 pb-6 flex flex-col gap-2">
+              <div ref={recentSectionRef}>
+                <RecentAppsRow
+                  items={recentItems}
+                  focusedIdx={recentFocusedIdx}
+                  launchingPkg={launchingPkg}
+                  scrollRef={recentScrollRef}
+                  itemRefs={recentItemRefs}
+                  onItemClick={handleRecentItemClick}
+                />
+              </div>
+
+              <div ref={ytSectionRef}>
+                <YouTubeFeedRow
+                  items={ytItems}
+                  focusedIdx={ytFocusedIdx}
+                  launchingId={launchingYtId}
+                  scrollRef={ytScrollRef}
+                  itemRefs={ytItemRefs}
+                  onItemClick={handleYouTubeItemClick}
+                />
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         <AppGrid
@@ -1118,6 +1601,7 @@ export default function App() {
           favoritePkgs={activeFavoritePkgs}
           focusedIdx={gridFocusedIdx}
           longPressIdx={gridLongPressIdx}
+          launchingPkg={launchingPkg}
           appCardRefs={appCardRefs}
           onLaunchApp={handleGridLaunchApp}
           onTogglePinApp={handleGridTogglePinApp}
@@ -1156,10 +1640,17 @@ export default function App() {
           pendingWpId={pendingWpId}
           wpTargetIdx={wpTargetIdx}
           theme={theme}
+          channelPresets={YOUTUBE_CHANNEL_PRESETS}
+          enabledChannelIds={enabledChannelIds}
+          channelsExpanded={channelsExpanded}
           settingsSection={settingsSection}
           settingsIdx={settingsIdx}
           wpRefs={wpRefs}
+          channelHeaderRef={channelHeaderRef}
+          channelRefs={channelRefs}
           systemRefs={systemRefs}
+          onToggleChannelsExpanded={() => setChannelsExpanded((prev) => !prev)}
+          onToggleChannel={toggleChannel}
           onSelectWallpaper={(id) => {
             setWpTargetIdx(2);
             setPendingWpId(id);

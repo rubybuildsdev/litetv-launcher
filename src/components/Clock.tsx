@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { WeatherInfo } from '../types';
 import { LOCK_DEPTH_MASKS } from '../wallpapers';
 import { WeatherGlyph } from './AppIcons';
@@ -10,7 +10,25 @@ function msUntilNextMinute(from: Date): number {
   return Math.max(next.getTime() - from.getTime(), 250);
 }
 
+function getDayOfYear(d: Date): number {
+  const start = new Date(d.getFullYear(), 0, 0);
+  const diff = d.getTime() - start.getTime();
+  return Math.floor(diff / (1000 * 60 * 60 * 24));
+}
+
+function getWeekOfYear(dayOfYear: number): number {
+  return Math.ceil(dayOfYear / 7);
+}
+
+function getTimeQuote(hour: number): string {
+  if (hour >= 5 && hour < 11) return 'Selamat pagi, semoga harimu lancar';
+  if (hour >= 11 && hour < 16) return 'Waktunya rehat sejenak di ruang keluarga';
+  if (hour >= 16 && hour < 19) return 'Sore yang tenang untuk bersantai di rumah';
+  return 'Selamat malam, nikmati waktu istirahat';
+}
+
 function formatClockParts(d: Date) {
+  const dayOfYear = getDayOfYear(d);
   return {
     timeStr: d.toLocaleTimeString('id-ID', {
       hour: '2-digit',
@@ -22,6 +40,9 @@ function formatClockParts(d: Date) {
       day: 'numeric',
       month: 'long',
     }),
+    hour: d.getHours(),
+    dayOfYear,
+    weekOfYear: getWeekOfYear(dayOfYear),
   };
 }
 
@@ -43,33 +64,90 @@ function useMinuteClock() {
   return clock;
 }
 
+const SUBTITLE_ROTATE_MS = 60 * 1000;
+
 export const HomeClockBlock = memo(function HomeClockBlock({
   weather,
+  lastOpenedAppName,
 }: {
   weather: WeatherInfo;
+  lastOpenedAppName?: string | null;
 }) {
-  const { timeStr, dateStr } = useMinuteClock();
+  const { timeStr, dateStr, hour, dayOfYear, weekOfYear } = useMinuteClock();
+  const [subtitleIdx, setSubtitleIdx] = useState(0);
+
+  const subtitleKinds = useMemo(() => {
+    const list: ('weather' | 'recent' | 'calendar' | 'quote')[] = ['weather'];
+    if (lastOpenedAppName) list.push('recent');
+    list.push('calendar', 'quote');
+    return list;
+  }, [lastOpenedAppName]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setSubtitleIdx((prev) => (prev + 1) % subtitleKinds.length);
+    }, SUBTITLE_ROTATE_MS);
+    return () => clearInterval(timer);
+  }, [subtitleKinds.length]);
+
+  const activeKind = subtitleKinds[subtitleIdx % subtitleKinds.length] ?? 'weather';
 
   return (
     <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 flex flex-col justify-center">
       <div className="max-w-md">
         <div
           key={timeStr}
-          className="tv-clock-tick tabular-clock text-[4.5rem] leading-[0.95] font-semibold tracking-[-0.03em] text-white drop-shadow-[0_6px_28px_rgba(0,0,0,0.45)]"
+          className="tv-clock-tick tabular-clock text-[4.5rem] leading-[0.95] font-semibold tracking-[-0.03em] text-[var(--tv-text)] tv-clock-shadow"
         >
           {timeStr}
         </div>
 
-        <p className="mt-2 text-base font-medium tracking-[-0.01em] text-white/90 capitalize drop-shadow-[0_2px_10px_rgba(0,0,0,0.4)]">
+        <p className="mt-2 text-base font-medium tracking-[-0.01em] text-[var(--tv-text)] opacity-90 capitalize tv-text-shadow">
           {dateStr}
         </p>
 
-        <div className="mt-3 inline-flex items-center gap-2 rounded-full tv-pill px-3.5 py-1 text-xs">
-          <WeatherGlyph code={weather.code} />
-          <span className="tabular-clock font-semibold text-[var(--tv-text)]">{weather.temp}°</span>
-          <span className="text-[var(--tv-text-muted)]">{weather.label}</span>
-          <span aria-hidden="true" className="text-[var(--tv-text-muted)] opacity-50">•</span>
-          <span className="font-semibold text-[var(--tv-text)]">{weather.city}</span>
+        <div
+          key={activeKind}
+          className="tv-clock-tick mt-3 inline-flex items-center gap-2 rounded-full tv-pill px-3.5 py-1 text-xs"
+        >
+          {activeKind === 'weather' && (
+            <>
+              <WeatherGlyph code={weather.code} />
+              <span className="tabular-clock font-semibold text-[var(--tv-text)]">{weather.temp}°</span>
+              <span className="text-[var(--tv-text-muted)]">{weather.label}</span>
+              <span aria-hidden="true" className="text-[var(--tv-text-muted)] opacity-50">•</span>
+              <span className="font-semibold text-[var(--tv-text)]">{weather.city}</span>
+            </>
+          )}
+
+          {activeKind === 'recent' && lastOpenedAppName && (
+            <>
+              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" aria-hidden="true" />
+              <span className="text-[var(--tv-text-muted)]">Terakhir dibuka</span>
+              <span aria-hidden="true" className="text-[var(--tv-text-muted)] opacity-50">•</span>
+              <span className="font-semibold text-[var(--tv-text)] max-w-[160px] truncate">
+                {lastOpenedAppName}
+              </span>
+            </>
+          )}
+
+          {activeKind === 'calendar' && (
+            <>
+              <span className="tabular-clock font-semibold text-[var(--tv-text)]">
+                Hari ke-{dayOfYear}
+              </span>
+              <span aria-hidden="true" className="text-[var(--tv-text-muted)] opacity-50">•</span>
+              <span className="tabular-clock text-[var(--tv-text-muted)]">
+                Minggu ke-{weekOfYear}
+              </span>
+            </>
+          )}
+
+          {activeKind === 'quote' && (
+            <span className="text-[var(--tv-text)] font-medium">
+              {getTimeQuote(hour)}
+            </span>
+          )}
         </div>
       </div>
     </main>

@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { SYSTEM_ACTIONS, type SettingsSection, type WallpaperTarget } from '../types';
+import { SYSTEM_ACTIONS, type SettingsSection, type WallpaperTarget, type YouTubeChannelPreset } from '../types';
 import type { VectorWallpaper } from '../wallpapers';
 
 const APPLY_OPTIONS: { id: WallpaperTarget; label: string }[] = [
@@ -15,13 +15,20 @@ interface SettingsDrawerProps {
   pendingWpId: string | null;
   wpTargetIdx: number;
   theme: 'dark' | 'light';
+  channelPresets: readonly YouTubeChannelPreset[];
+  enabledChannelIds: string[];
+  channelsExpanded: boolean;
   settingsSection: SettingsSection;
   settingsIdx: number;
   wpRefs: RefObject<(HTMLButtonElement | null)[]>;
+  channelHeaderRef: RefObject<HTMLButtonElement | null>;
+  channelRefs: RefObject<(HTMLButtonElement | null)[]>;
   systemRefs: RefObject<(HTMLButtonElement | null)[]>;
   onSelectWallpaper: (id: string) => void;
   onApplyWallpaper: (id: string, target: WallpaperTarget) => void;
   onCancelPendingWp: () => void;
+  onToggleChannelsExpanded: () => void;
+  onToggleChannel: (channelId: string) => void;
   onSystemAction: (id: 'theme' | 'screensaver' | 'settings') => void;
   onClose: () => void;
 }
@@ -33,17 +40,25 @@ export function SettingsDrawer({
   pendingWpId,
   wpTargetIdx,
   theme,
+  channelPresets,
+  enabledChannelIds,
+  channelsExpanded,
   settingsSection,
   settingsIdx,
   wpRefs,
+  channelHeaderRef,
+  channelRefs,
   systemRefs,
   onSelectWallpaper,
   onApplyWallpaper,
   onCancelPendingWp,
+  onToggleChannelsExpanded,
+  onToggleChannel,
   onSystemAction,
   onClose,
 }: SettingsDrawerProps) {
   const pendingWp = pendingWpId ? wallpapers.find((w) => w.id === pendingWpId) : null;
+  const isChannelHeaderFocused = !pendingWp && settingsSection === 'channels' && settingsIdx === 0;
 
   return (
     <div
@@ -93,10 +108,7 @@ export function SettingsDrawer({
                   }}
                   onClick={() => onSelectWallpaper(wp.id)}
                   style={{
-                    backgroundColor:
-                      pendingWpId === wp.id || activeLabel
-                        ? 'var(--tv-surface-subtle)'
-                        : 'var(--tv-surface-subtle)',
+                    backgroundColor: 'var(--tv-surface-subtle)',
                   }}
                   className={`tv-wp-card w-[114px] shrink-0 relative rounded-xl p-1.5 flex flex-col items-center gap-1.5 ${
                     focused ? 'tv-wp-card-focused' : ''
@@ -164,6 +176,98 @@ export function SettingsDrawer({
                   );
                 })}
               </div>
+            </div>
+          )}
+        </section>
+
+        <section className="shrink-0">
+          <h3 className="text-xs font-semibold text-[var(--tv-text-muted)] mb-2">
+            Konten Beranda
+          </h3>
+          <button
+            type="button"
+            ref={channelHeaderRef}
+            aria-expanded={channelsExpanded}
+            onClick={onToggleChannelsExpanded}
+            className={`tv-nav-btn w-full rounded-xl px-4 py-3 text-left scroll-my-3 flex items-center justify-between gap-3 ${
+              isChannelHeaderFocused ? 'tv-nav-focused' : 'tv-pill'
+            }`}
+          >
+            <span className="text-xs font-semibold">Channel YouTube Beranda</span>
+            <span className="flex items-center gap-2 shrink-0">
+              <span
+                style={{
+                  backgroundColor: isChannelHeaderFocused
+                    ? 'rgba(128,128,128,0.2)'
+                    : 'var(--tv-badge-bg)',
+                }}
+                className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+              >
+                {enabledChannelIds.length} aktif
+              </span>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                className={`w-4 h-4 transition-transform duration-200 ${
+                  channelsExpanded ? 'rotate-180' : ''
+                }`}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M5 7.5l5 5 5-5" />
+              </svg>
+            </span>
+          </button>
+
+          {channelsExpanded && (
+            <div
+              style={{ borderColor: 'var(--tv-divider)', backgroundColor: 'var(--tv-surface-subtle)' }}
+              className="mt-2 rounded-xl border p-2 flex flex-col gap-1.5"
+            >
+              {channelPresets.map((ch, idx) => {
+                const focused =
+                  !pendingWp && settingsSection === 'channels' && settingsIdx === idx + 1;
+                const enabled = enabledChannelIds.includes(ch.id);
+
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    ref={(el) => {
+                      channelRefs.current[idx] = el;
+                    }}
+                    onClick={() => onToggleChannel(ch.id)}
+                    className={`tv-nav-btn rounded-lg px-3.5 py-2 text-left scroll-my-3 flex items-center justify-between gap-3 ${
+                      focused ? 'tv-nav-focused' : 'hover:bg-white/5 text-[var(--tv-text)]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex items-center gap-2">
+                      <span className="text-xs font-semibold truncate">{ch.name}</span>
+                      <span className="text-[10px] opacity-65 shrink-0">{ch.category}</span>
+                    </div>
+                    <span
+                      style={{
+                        backgroundColor: focused
+                          ? 'rgba(128,128,128,0.22)'
+                          : enabled
+                            ? 'var(--tv-badge-active-bg)'
+                            : 'var(--tv-badge-bg)',
+                        color: focused
+                          ? 'inherit'
+                          : enabled
+                            ? 'var(--tv-badge-active-text)'
+                            : 'var(--tv-text-muted)',
+                      }}
+                      className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                    >
+                      {enabled ? 'Aktif' : 'Mati'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </section>

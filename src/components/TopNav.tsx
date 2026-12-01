@@ -35,7 +35,7 @@ export const TopNav = memo(function TopNav({
                   ? 'tv-nav-focused'
                   : isActive
                     ? 'tv-pill-active'
-                    : 'text-white/80 hover:text-white'
+                    : 'text-[var(--tv-text-muted)] hover:text-[var(--tv-text)] tv-text-shadow'
               }`}
             >
               {item.label}

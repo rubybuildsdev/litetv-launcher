@@ -6,6 +6,9 @@ interface DockProps {
   dockItems: DockEntry[];
   focusedIdx: number | null;
   longPressIdx: number | null;
+  launchingPkg: string | null;
+  liveTvOnAir: boolean;
+  lastOpenedPkg: string | null;
   dockActionTarget: { packageName: string; name: string } | null;
   dockActionOptions: DockActionOption[];
   dockActionIdx: number;
@@ -20,6 +23,9 @@ export const Dock = memo(function Dock({
   dockItems,
   focusedIdx,
   longPressIdx,
+  launchingPkg,
+  liveTvOnAir,
+  lastOpenedPkg,
   dockActionTarget,
   dockActionOptions,
   dockActionIdx,
@@ -33,7 +39,7 @@ export const Dock = memo(function Dock({
     <section aria-label="Aplikasi Favorit" className="relative z-10 w-full max-w-6xl mx-auto shrink-0">
       {dockActionTarget && (
         <div className="mb-2.5 tv-drawer-panel rounded-xl px-4 py-2 flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-white truncate">
+          <span className="text-sm font-semibold text-[var(--tv-text)] truncate">
             {dockActionTarget.name}
           </span>
           <div className="flex items-center gap-2 shrink-0">
@@ -47,7 +53,7 @@ export const Dock = memo(function Dock({
                   onClick={() => onExecuteDockAction(opt.id)}
                   className={`tv-nav-btn rounded-full px-3 py-1 text-xs font-semibold ${
                     opt.disabled
-                      ? 'bg-white/5 text-white/30 cursor-not-allowed'
+                      ? 'opacity-35 cursor-not-allowed tv-pill'
                       : focused
                         ? 'tv-nav-focused'
                         : opt.id === 'unpin'
@@ -66,11 +72,14 @@ export const Dock = memo(function Dock({
       <div className="tv-tray rounded-[22px] px-3 py-1.5">
         <div
           ref={dockScrollRef}
-          className="flex items-center gap-3.5 overflow-x-auto no-scrollbar px-3 pt-3 pb-2"
+          className="flex items-center gap-4 overflow-x-auto no-scrollbar px-4 pt-3.5 pb-2.5"
         >
           {dockItems.map((item, idx) => {
             const isFocused = focusedIdx === idx;
             const canManage = !item.isLiveTv && !item.isAddBtn;
+            const isLaunching = launchingPkg === item.packageName;
+            const showLiveBadge = Boolean(item.isLiveTv && liveTvOnAir);
+            const showRecentDot = !item.isLiveTv && !item.isAddBtn && lastOpenedPkg === item.packageName;
 
             return (
               <div
@@ -97,8 +106,25 @@ export const Dock = memo(function Dock({
                     item.isAddBtn ? 'w-[76px]' : 'aspect-video'
                   } ${item.isAddBtn ? '' : item.tileBg} ${
                     isFocused ? 'tv-card-focused' : 'opacity-90'
-                  }`}
+                  } ${isLaunching ? 'tv-card-launching' : ''}`}
                 >
+                  {showLiveBadge && (
+                    <span
+                      title="Siaran tersedia"
+                      className="absolute top-1.5 right-1.5 z-10 inline-flex items-center gap-1 rounded-full bg-black/45 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-emerald-300"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                      ON AIR
+                    </span>
+                  )}
+
+                  {showRecentDot && (
+                    <span
+                      title="Terakhir dibuka"
+                      className="absolute top-2 right-2 z-10 w-2 h-2 rounded-full bg-sky-400 ring-2 ring-black/40"
+                    />
+                  )}
+
                   {item.isAddBtn ? (
                     <span className="text-2xl font-light leading-none">+</span>
                   ) : (

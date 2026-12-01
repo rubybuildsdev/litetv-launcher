@@ -7,6 +7,7 @@ interface AppGridProps {
   favoritePkgs: string[];
   focusedIdx: number | null;
   longPressIdx: number | null;
+  launchingPkg: string | null;
   appCardRefs: RefObject<(HTMLDivElement | null)[]>;
   onLaunchApp: (packageName: string) => void;
   onTogglePinApp: (app: InstalledApp) => void;
@@ -17,6 +18,7 @@ export const AppGrid = memo(function AppGrid({
   favoritePkgs,
   focusedIdx,
   longPressIdx,
+  launchingPkg,
   appCardRefs,
   onLaunchApp,
   onTogglePinApp,
@@ -26,20 +28,21 @@ export const AppGrid = memo(function AppGrid({
       key="aplikasi"
       className="tv-view-enter relative z-10 w-full max-w-6xl mx-auto flex-1 mt-4 flex flex-col min-h-0"
     >
-      <div className="flex items-center justify-between mb-3 shrink-0">
-        <h1 className="text-base font-semibold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.4)]">
+      <div className="flex items-center justify-between mb-1 shrink-0">
+        <h1 className="text-base font-semibold tracking-tight text-[var(--tv-text)] tv-text-shadow">
           Semua Aplikasi ({apps.length})
         </h1>
-        <span className="text-xs text-white/75">
+        <span className="text-xs text-[var(--tv-text-muted)] tv-text-shadow">
           {favoritePkgs.length} di Dock
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar -mx-2 px-2 pt-1.5 pb-3">
-        <div className="grid grid-cols-5 gap-4">
+      <div className="flex-1 overflow-y-auto no-scrollbar -mx-4 px-4 pt-4 pb-6">
+        <div className="grid grid-cols-5 gap-5">
           {apps.map((app, idx) => {
             const isFocused = focusedIdx === idx;
             const isFav = favoritePkgs.includes(app.packageName);
+            const isLaunching = launchingPkg === app.packageName;
             const tileBg = pickTileBg(app.packageName, app.isBanner);
 
             return (
@@ -48,7 +51,7 @@ export const AppGrid = memo(function AppGrid({
                 ref={(el) => {
                   appCardRefs.current[idx] = el;
                 }}
-                className="flex flex-col items-center scroll-my-3"
+                className="flex flex-col items-center scroll-my-5"
               >
                 <button
                   type="button"
@@ -60,7 +63,7 @@ export const AppGrid = memo(function AppGrid({
                   }}
                   className={`tv-card relative aspect-video w-full rounded-xl flex items-center justify-center ${tileBg} ${
                     isFocused ? 'tv-card-focused' : 'opacity-90'
-                  }`}
+                  } ${isLaunching ? 'tv-card-launching' : ''}`}
                 >
                   {isFav && (
                     <span
@@ -87,7 +90,7 @@ export const AppGrid = memo(function AppGrid({
                   )}
                 </button>
 
-                <span className="mt-1.5 text-xs font-medium text-white/90 max-w-[140px] truncate text-center drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]">
+                <span className="mt-2 text-xs font-medium text-[var(--tv-text)] max-w-[140px] truncate text-center tv-text-shadow">
                   {app.name}
                 </span>
               </div>

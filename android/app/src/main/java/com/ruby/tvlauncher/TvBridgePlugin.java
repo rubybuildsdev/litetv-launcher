@@ -1,6 +1,9 @@
 package com.ruby.tvlauncher;
 
+import android.content.Context;
 import android.content.Intent;
+import android.media.tv.TvInputInfo;
+import android.media.tv.TvInputManager;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -9,7 +12,9 @@ import android.graphics.Canvas;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.net.Uri;
 import android.provider.Settings;
+import android.util.Xml;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -20,11 +25,17 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.xmlpull.v1.XmlPullParser;
 
 @CapacitorPlugin(name = "TvBridge")
 public class TvBridgePlugin extends Plugin {
@@ -327,5 +338,192 @@ public class TvBridgePlugin extends Plugin {
             getContext().startActivity(fallback);
             call.resolve();
         }
+    }
+
+    @PluginMethod
+    public void getDockSignals(PluginCall call) {
+        boolean liveTvReady = false;
+        int liveTvInputCount = 0;
+        try {
+            TvInputManager tvInputManager =
+                    (TvInputManager) getContext().getSystemService(Context.TV_INPUT_SERVICE);
+            if (tvInputManager != null) {
+                List<TvInputInfo> inputs = tvInputManager.getTvInputList();
+                if (inputs != null) {
+                    liveTvInputCount = inputs.size();
+                    liveTvReady = liveTvInputCount > 0;
+                }
+            }
+        } catch (Exception ignored) {
+            liveTvReady = false;
+            liveTvInputCount = 0;
+        }
+        JSObject ret = new JSObject();
+        ret.put("liveTvReady", liveTvReady);
+        ret.put("liveTvInputCount", liveTvInputCount);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || url.isEmpty()) {
+            call.reject("URL kosong");
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(url);
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (url.contains("youtube.com") || url.contains("youtu.be")) {
+                PackageManager pm = getContext().getPackageManager();
+                String[] ytPkgs = {
+                    "com.google.android.youtube.tv",
+                    "com.google.android.youtube"
+                };
+                for (String ytPkg : ytPkgs) {
+                    if (pm.getLeanbackLaunchIntentForPackage(ytPkg) != null
+                            || pm.getLaunchIntentForPackage(ytPkg) != null) {
+                        intent.setPackage(ytPkg);
+                        break;
+                    }
+                }
+            }
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(fallback);
+                call.resolve();
+            } catch (Exception ex) {
+                call.reject("Gagal membuka URL: " + ex.getMessage());
+            }
+        }
+    }
+
+    @PluginMethod
+    public void fetchYouTubeFeed(PluginCall call) {
+        JSArray idsArr = call.getArray("channelIds");
+        int maxPerChannel = call.getInt("maxPerChannel", 4);
+        List<JSObject> collected = new ArrayList<>();
+
+        if (idsArr != null) {
+            for (int i = 0; i < idsArr.length(); i++) {
+                String channelId = idsArr.optString(i, "").trim();
+                if (channelId.isEmpty()) continue;
+                collected.addAll(fetchSingleChannelRss(channelId, maxPerChannel));
+            }
+        }
+
+        Collections.sort(collected, (a, b) -> {
+            String pa = a.getString("published", "");
+            String pb = b.getString("published", "");
+            return pb.compareTo(pa);
+        });
+
+        JSArray items = new JSArray();
+        int limit = Math.min(collected.size(), 16);
+        for (int i = 0; i < limit; i++) {
+            items.put(collected.get(i));
+        }
+
+        JSObject ret = new JSObject();
+        ret.put("items", items);
+        call.resolve(ret);
+    }
+
+    private List<JSObject> fetchSingleChannelRss(String channelId, int maxItems) {
+        List<JSObject> results = new ArrayList<>();
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL("https://www.youtube.com/feeds/videos.xml?channel_id=" + Uri.encode(channelId));
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(4500);
+            conn.setReadTimeout(5500);
+            conn.setRequestProperty("User-Agent", "TVKeluarga/1.0 (Android TV)");
+
+            if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                return results;
+            }
+
+            try (InputStream is = conn.getInputStream()) {
+                XmlPullParser parser = Xml.newPullParser();
+                parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
+                parser.setInput(is, "UTF-8");
+
+                boolean inEntry = false;
+                boolean inAuthor = false;
+                String currentTag = "";
+                String videoId = "";
+                String title = "";
+                String published = "";
+                String channelName = "";
+
+                int eventType = parser.getEventType();
+                while (eventType != XmlPullParser.END_DOCUMENT && results.size() < maxItems) {
+                    if (eventType == XmlPullParser.START_TAG) {
+                        currentTag = parser.getName();
+                        if ("entry".equals(currentTag)) {
+                            inEntry = true;
+                            inAuthor = false;
+                            videoId = "";
+                            title = "";
+                            published = "";
+                            channelName = "";
+                        } else if (inEntry && "author".equals(currentTag)) {
+                            inAuthor = true;
+                        }
+                    } else if (eventType == XmlPullParser.TEXT && inEntry) {
+                        String text = parser.getText();
+                        if (text != null) {
+                            if ("yt:videoId".equals(currentTag) || "videoId".equals(currentTag)) {
+                                videoId += text;
+                            } else if ("title".equals(currentTag) && !inAuthor) {
+                                title += text;
+                            } else if ("published".equals(currentTag)) {
+                                published += text;
+                            } else if ("name".equals(currentTag) && inAuthor) {
+                                channelName += text;
+                            }
+                        }
+                    } else if (eventType == XmlPullParser.END_TAG) {
+                        String endTag = parser.getName();
+                        if ("author".equals(endTag)) {
+                            inAuthor = false;
+                        } else if ("entry".equals(endTag) && inEntry) {
+                            String vid = videoId.trim();
+                            String ttl = title.trim();
+                            String pub = published.trim();
+                            String ch = channelName.trim().isEmpty() ? "YouTube" : channelName.trim();
+                            if (!vid.isEmpty() && !ttl.isEmpty()) {
+                                JSObject obj = new JSObject();
+                                obj.put("id", channelId + ":" + vid);
+                                obj.put("videoId", vid);
+                                obj.put("title", ttl);
+                                obj.put("channelName", ch);
+                                obj.put("channelId", channelId);
+                                obj.put("thumbnail", "https://i.ytimg.com/vi/" + vid + "/mqdefault.jpg");
+                                obj.put("published", pub);
+                                obj.put("url", "https://www.youtube.com/watch?v=" + vid);
+                                results.add(obj);
+                            }
+                            inEntry = false;
+                        }
+                        currentTag = "";
+                    }
+                    eventType = parser.next();
+                }
+            }
+        } catch (Exception ignored) {
+            // Abaikan error jaringan/timeout agar tidak memblokir channel lain
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+        return results;
     }
 }
