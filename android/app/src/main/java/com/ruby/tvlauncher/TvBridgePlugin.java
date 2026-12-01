@@ -34,7 +34,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.xmlpull.v1.XmlPullParser;
 
 @CapacitorPlugin(name = "TvBridge")
@@ -60,28 +65,51 @@ public class TvBridgePlugin extends Plugin {
 
     private final Map<String, CachedIconEntry> iconCache = new ConcurrentHashMap<>();
 
+    // Semua @PluginMethod di Capacitor dijalankan berurutan di satu HandlerThread
+    // bersama ("CapacitorPlugins") yang dipakai SELURUH plugin di aplikasi ini.
+    // Kalau getInstalledApps() (decode/encode WebP saat cache miss) atau
+    // fetchYouTubeFeed() (I/O jaringan) dijalankan langsung di situ, setiap
+    // pemanggilan plugin lain yang menyusul — termasuk launchApp() saat pengguna
+    // menekan OK di remote — ikut tertahan di belakang antrean yang sama.
+    // bgExecutor memindahkan kerja berat itu ke thread sendiri agar thread
+    // plugin Capacitor tetap bebas untuk permintaan lain.
+    private final ExecutorService bgExecutor = Executors.newFixedThreadPool(3);
+    // Scan daftar aplikasi diserialkan lewat lock ini: pruneStaleCache() menghapus
+    // file WebP yang tidak ada di 'activeFiles' hasil scan TERAKHIR, jadi dua scan
+    // yang berjalan bersamaan (mis. 'focus' dan 'visibilitychange' terpicu nyaris
+    // berbarengan) bisa saling menghapus file cache yang baru saja ditulis scan lain.
+    private final Object scanLock = new Object();
+
     @PluginMethod
     public void getInstalledApps(PluginCall call) {
-        PackageManager pm = getContext().getPackageManager();
-        File cacheDir = ensureIconCacheDir();
-        Set<String> seen = new HashSet<>();
-        Set<String> activeFiles = new HashSet<>();
-        JSArray apps = new JSArray();
-        String selfPkg = getContext().getPackageName();
+        bgExecutor.execute(() -> {
+            synchronized (scanLock) {
+                try {
+                    PackageManager pm = getContext().getPackageManager();
+                    File cacheDir = ensureIconCacheDir();
+                    Set<String> seen = new HashSet<>();
+                    Set<String> activeFiles = new HashSet<>();
+                    JSArray apps = new JSArray();
+                    String selfPkg = getContext().getPackageName();
 
-        Intent leanbackIntent = new Intent(Intent.ACTION_MAIN, null);
-        leanbackIntent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-        collectApps(pm, pm.queryIntentActivities(leanbackIntent, 0), selfPkg, cacheDir, seen, activeFiles, apps);
+                    Intent leanbackIntent = new Intent(Intent.ACTION_MAIN, null);
+                    leanbackIntent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+                    collectApps(pm, pm.queryIntentActivities(leanbackIntent, 0), selfPkg, cacheDir, seen, activeFiles, apps);
 
-        Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
-        mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        collectApps(pm, pm.queryIntentActivities(mainIntent, 0), selfPkg, cacheDir, seen, activeFiles, apps);
+                    Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+                    mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+                    collectApps(pm, pm.queryIntentActivities(mainIntent, 0), selfPkg, cacheDir, seen, activeFiles, apps);
 
-        pruneStaleCache(cacheDir, seen, activeFiles);
+                    pruneStaleCache(cacheDir, seen, activeFiles);
 
-        JSObject ret = new JSObject();
-        ret.put("apps", apps);
-        call.resolve(ret);
+                    JSObject ret = new JSObject();
+                    ret.put("apps", apps);
+                    call.resolve(ret);
+                } catch (Exception e) {
+                    call.reject("Gagal memuat daftar aplikasi: " + e.getMessage());
+                }
+            }
+        });
     }
 
     private void collectApps(
@@ -407,31 +435,71 @@ public class TvBridgePlugin extends Plugin {
     public void fetchYouTubeFeed(PluginCall call) {
         JSArray idsArr = call.getArray("channelIds");
         int maxPerChannel = call.getInt("maxPerChannel", 4);
-        List<JSObject> collected = new ArrayList<>();
-
+        List<String> channelIds = new ArrayList<>();
         if (idsArr != null) {
             for (int i = 0; i < idsArr.length(); i++) {
                 String channelId = idsArr.optString(i, "").trim();
-                if (channelId.isEmpty()) continue;
-                collected.addAll(fetchSingleChannelRss(channelId, maxPerChannel));
+                if (!channelId.isEmpty()) channelIds.add(channelId);
             }
         }
 
-        Collections.sort(collected, (a, b) -> {
-            String pa = a.getString("published", "");
-            String pb = b.getString("published", "");
-            return pb.compareTo(pa);
+        bgExecutor.execute(() -> {
+            try {
+                List<JSObject> collected = fetchChannelsInParallel(channelIds, maxPerChannel);
+
+                Collections.sort(collected, (a, b) -> {
+                    String pa = a.getString("published", "");
+                    String pb = b.getString("published", "");
+                    return pb.compareTo(pa);
+                });
+
+                JSArray items = new JSArray();
+                int limit = Math.min(collected.size(), 16);
+                for (int i = 0; i < limit; i++) {
+                    items.put(collected.get(i));
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("items", items);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Gagal memuat feed YouTube: " + e.getMessage());
+            }
         });
+    }
 
-        JSArray items = new JSArray();
-        int limit = Math.min(collected.size(), 16);
-        for (int i = 0; i < limit; i++) {
-            items.put(collected.get(i));
+    // Setiap channel diambil lewat koneksi HTTP tersendiri (connect 4.5s + read 5.5s),
+    // jadi kalau dijalankan berurutan, N channel bisa menahan thread sampai N*10 detik.
+    // Di sini seluruh channel diambil PARALEL lewat executor terpisah (bukan bgExecutor,
+    // supaya tidak berebut slot dengan scan aplikasi), dengan batas waktu total agar
+    // pemanggilan plugin ini tetap selesai dalam waktu yang wajar meski satu channel lambat.
+    private List<JSObject> fetchChannelsInParallel(List<String> channelIds, int maxPerChannel) {
+        List<JSObject> collected = new ArrayList<>();
+        if (channelIds.isEmpty()) return collected;
+
+        ExecutorService feedExecutor = Executors.newFixedThreadPool(Math.min(channelIds.size(), 6));
+        try {
+            List<Callable<List<JSObject>>> tasks = new ArrayList<>();
+            for (String channelId : channelIds) {
+                tasks.add(() -> fetchSingleChannelRss(channelId, maxPerChannel));
+            }
+
+            List<Future<List<JSObject>>> futures = feedExecutor.invokeAll(tasks, 9, TimeUnit.SECONDS);
+            for (Future<List<JSObject>> future : futures) {
+                try {
+                    if (future.isDone() && !future.isCancelled()) {
+                        collected.addAll(future.get());
+                    }
+                } catch (Exception ignored) {
+                    // Channel ini gagal/timeout; lanjutkan dengan hasil channel lain
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            feedExecutor.shutdown();
         }
-
-        JSObject ret = new JSObject();
-        ret.put("items", items);
-        call.resolve(ret);
+        return collected;
     }
 
     private List<JSObject> fetchSingleChannelRss(String channelId, int maxItems) {
@@ -525,5 +593,11 @@ public class TvBridgePlugin extends Plugin {
             }
         }
         return results;
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        bgExecutor.shutdown();
+        super.handleOnDestroy();
     }
 }

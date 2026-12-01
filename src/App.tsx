@@ -701,14 +701,29 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    // 'visibilitychange' dan 'focus' sering terpicu nyaris bersamaan saat kembali
+    // dari aplikasi lain (mis. tekan Back), yang tanpa penjagaan ini memicu dua
+    // scan getInstalledApps() native sekaligus secara paralel.
+    const MIN_SYNC_GAP_MS = 60 * 1000;
+    let lastSyncAt = 0;
+    let pending = false;
+
     const syncApps = () => {
+      const now = Date.now();
+      if (pending || now - lastSyncAt < MIN_SYNC_GAP_MS) return;
+      pending = true;
+      lastSyncAt = now;
       void getInstalledApps((updated) => {
         setInstalledApps(updated);
-      }).then((initial) => {
-        if (initial.length > 0) {
-          setInstalledApps(initial);
-        }
-      });
+      })
+        .then((initial) => {
+          if (initial.length > 0) {
+            setInstalledApps(initial);
+          }
+        })
+        .finally(() => {
+          pending = false;
+        });
     };
     syncApps();
 
