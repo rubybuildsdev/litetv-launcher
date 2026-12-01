@@ -1,131 +1,114 @@
-# LiteTV Launcher (`litetv-launcher`)
+# LiteTV Launcher
 
-Peluncur (**Android TV Launcher**) yang ringan, bersih, dan ramah remote D-Pad — dirancang khusus agar tetap responsif di **Android TV low-end (RAM 1–2 GB)** maupun TV spesifikasi tinggi. Dibangun dengan **React 19 + TypeScript + Vite + Tailwind CSS v4** dan **Capacitor 8**.
+Launcher Android TV yang ringan dan ramah remote D-Pad untuk perangkat berspesifikasi rendah (RAM 1 sampai 2 GB) maupun TV modern. Dibangun dengan React 19, TypeScript, Vite, Tailwind CSS v4, dan Capacitor 8, dengan syarat minimal Android 7.0 (API 24).
 
-> **Quick Start (English):** Download the latest `.apk` from **Releases** (or **Actions → `litetv-launcher-apk`**), sideload it to your Android TV via **Send Files to TV**, USB drive, or `adb install -r litetv-launcher.apk`, then press Home and set **LiteTV** as your default launcher. Weather location (IP auto-detect or city list), YouTube channels (search by channel name, `@handle`, or `UC...` ID), and **Mode Ringan** (low-RAM mode) are all configurable inside **Setelan** without editing code.
+> **Quick Start:** Download the latest APK from **Releases** (or **Actions → `litetv-launcher-apk`**), sideload it onto your Android TV via **Send Files to TV**, a USB drive, or `adb install -r litetv-launcher.apk`, then press Home and select **LiteTV**. Weather location, YouTube channels, and **Mode Ringan** can all be configured inside **Setelan** without editing code.
 
 ## Preview
 
-| Tema Gelap | Tema Terang |
+| Tema gelap | Tema terang |
 | :---: | :---: |
-| ![Beranda Tema Gelap](docs/screenshots/home-dark.png) | ![Beranda Tema Terang](docs/screenshots/home-light.png) |
-| **Beranda & Dock** | **Beranda & Dock (Terang)** |
-| ![Terakhir Dibuka & YouTube Favorit (Gelap)](docs/screenshots/home-feed-dark.png) | ![Terakhir Dibuka & YouTube Favorit (Terang)](docs/screenshots/home-feed-light.png) |
-| **Terakhir Dibuka & YouTube Favorit** | **Terakhir Dibuka & YouTube Favorit (Terang)** |
-| ![Aplikasi & Setelan (Gelap)](docs/screenshots/settings-dark.png) | ![Aplikasi & Setelan (Terang)](docs/screenshots/settings-light.png) |
-| **Semua Aplikasi & Setelan** | **Semua Aplikasi & Setelan (Terang)** |
+| ![Beranda tema gelap](docs/screenshots/home-dark.png) | ![Beranda tema terang](docs/screenshots/home-light.png) |
+| Beranda & Dock | Beranda & Dock (terang) |
+| ![Terakhir dibuka dan YouTube favorit gelap](docs/screenshots/home-feed-dark.png) | ![Terakhir dibuka dan YouTube favorit terang](docs/screenshots/home-feed-light.png) |
+| Terakhir dibuka & YouTube favorit | Terakhir dibuka & YouTube favorit (terang) |
+| ![Semua aplikasi dan setelan gelap](docs/screenshots/settings-dark.png) | ![Semua aplikasi dan setelan terang](docs/screenshots/settings-light.png) |
+| Semua aplikasi & Setelan | Semua aplikasi & Setelan (terang) |
 
-![Mode Jam (Screensaver)](docs/screenshots/clock-mode.png)
-*Mode Jam (Screensaver) dengan efek depth occlusion & info cuaca.*
+![Mode jam](docs/screenshots/clock-mode.png)
+*Mode jam (screensaver) dengan informasi cuaca dan waktu terbit.*
 
----
+## Fitur utama
 
-## Fitur Utama
+Layar utama menampilkan jam dan tanggal real-time, cuaca otomatis berdasarkan lokasi, wallpaper dengan parallax halus, serta Dock 16:9 berisi pintasan Live TV dan aplikasi favorit. Saat digulir ke bawah, launcher menampilkan baris **Terakhir Dibuka** dan video terbaru dari **YouTube Favorit** lewat RSS publik YouTube tanpa login atau API key (dengan cache 30 menit, dan otomatis tersembunyi saat kosong atau offline).
 
-- **Beranda Bersih & Ringan**: Jam & tanggal real-time (mengikuti zona waktu perangkat), cuaca otomatis sesuai lokasi Anda, parallax wallpaper halus, serta Dock `16:9` dengan indikator `ON AIR` Live TV dan aplikasi terakhir dibuka.
-- **Scroll Bawah (Lapisan 2)**: Menampilkan baris **Terakhir Dibuka** dan **YouTube Favorit** (via RSS publik YouTube tanpa login/API key, cache 30 menit, otomatis sembunyi saat kosong/offline).
-- **Semua Aplikasi**: Mendeteksi app `LEANBACK_LAUNCHER` dan `LAUNCHER` lewat modul native (`TvBridgePlugin` & `AppIconCache`) dengan cache 2 lapis (memori + disk WebP `320×180` banner & `144×144` ikon) di background thread.
-- **Mode Ringan Otomatis (TV Low-End)**: Membaca kapasitas RAM asli Android (`ActivityManager`) untuk otomatis mematikan animasi berat, parallax wallpaper, sheen loop, smooth scroll, dan BootSplash pada perangkat RAM ≤ 2 GB (bisa juga diatur manual di Setelan).
-- **Mode Jam (Screensaver)**: Aktif otomatis setelah 3 menit idle atau manual dari Setelan, memakai font bundled **Figtree** dan efek *depth occlusion* pada wallpaper bawaan.
-- **Suara Navigasi Native (`SoundPool`)**: Respons audio rendah-latensi via Android `SoundPool` dengan fallback Web Audio di browser.
-- **Bebas Edit Kode untuk Pengguna TV**:
-  - **Lokasi Cuaca**: Deteksi otomatis via IP, pilih dari daftar kota, atau nonaktifkan di **Setelan → Lokasi Cuaca**.
-  - **Channel YouTube**: Cari berdasarkan nama channel (mis. `GadgetIn`, `KompasTV`) atau tambah/hapus langsung di **Setelan → Channel YouTube**.
-  - **Tema Gelap / Terang & Wallpaper**: Pengaturan terpisah untuk Beranda dan Mode Jam.
+Untuk daftar aplikasi, modul native (`TvBridgePlugin` dan `AppIconCache`) membaca aplikasi `LEANBACK_LAUNCHER` serta `LAUNCHER` dan menyimpan cache ikon WebP (`320×180` banner dan `144×144` ikon) di memori maupun disk agar scrolling tetap lancar. Di perangkat ber-RAM 2 GB ke bawah, **Mode Ringan** aktif otomatis berdasarkan kapasitas RAM dari `ActivityManager` untuk mematikan animasi berat, parallax, sheen loop, smooth scroll, dan BootSplash.
 
----
+Tersedia juga Mode Jam (screensaver) yang aktif otomatis setelah 3 menit idle, suara navigasi lewat Android `SoundPool`, tema gelap dan terang terpisah untuk Beranda dan Mode Jam, serta pengaturan langsung dari menu **Setelan** untuk lokasi cuaca dan pencarian channel YouTube.
 
-## Panduan Pasang Langsung di Android TV (Tanpa Coding)
+## Cara pasang di Android TV
 
 ### 1. Unduh APK
-1. Buka tab **Releases** di repo GitHub ini dan unduh file `litetv-launcher.apk` *(atau ambil dari tab **Actions → build workflow terbaru → Artifacts `litetv-launcher-apk`**)*.
 
-### 2. Pasang ke Android TV
-Pilih salah satu cara paling mudah:
-- **Cara A — Lewat Flashdisk / Send Files to TV (tanpa PC)**:
-  1. Pasang aplikasi **Send Files to TV** dan **File Manager** (mis. Cx File Explorer / FX) di Android TV dari Play Store.
-  2. Kirim `litetv-launcher.apk` dari HP ke TV (atau salin lewat flashdisk USB).
-  3. Buka file APK dari File Manager di TV → izinkan **"Sumber tidak dikenal / Unknown sources"** → klik **Install**.
-- **Cara B — Lewat PC/Laptop menggunakan ADB**:
-  1. Di TV, buka **Setelan → Preferensi Perangkat → Tentang**, klik **Build** 7× untuk mengaktifkan *Opsi Developer*.
-  2. Aktifkan **USB Debugging** / **Network Debugging** di *Opsi Developer*, lalu catat IP TV (di info Wi-Fi).
-  3. Jalankan di PC:
-     ```bash
-     adb connect <IP_TV_ANDA>:5555
-     adb install -r litetv-launcher.apk
-     ```
+Ambil file `litetv-launcher.apk` dari tab **Releases** di repo ini. Jika belum ada rilis bertag, unduh dari tab **Actions**, pilih workflow **Build Android TV APK** terbaru, lalu buka bagian **Artifacts → `litetv-launcher-apk`**.
 
-### 3. Jadikan Launcher Utama (Tombol Home)
-- **Pada Android TV standar / TV Box**: Tekan tombol **Home** di remote → pilih **LiteTV** → pilih **Selalu (Always)**.
-- **Jika Google TV / Android TV bawaan tetap kembali ke launcher lama**: Beberapa firmware TV mengunci launcher pabrik. Anda bisa menonaktifkannya lewat ADB (bisa dikembalikan kapan saja):
-  ```bash
-  # Cek paket launcher bawaan (biasanya salah satu di bawah):
-  # - com.google.android.tvlauncher (Android TV klasik)
-  # - com.google.android.apps.tv.launcherx (Google TV)
-  adb shell pm disable-user --user 0 com.google.android.tvlauncher
-  ```
-  *Untuk mengembalikan launcher bawaan suatu saat:*
-  ```bash
-  adb shell pm enable com.google.android.tvlauncher
-  ```
+### 2. Install ke TV
 
-### 4. Tips Pengaturan Awal di TV
-1. Buka **Setelan** (ikon gerigi kanan atas):
-   - **Wallpaper**: Pilih wallpaper Beranda dan Mode Jam.
-   - **Channel YouTube**: Buka **Channel YouTube**, ketik nama channel yang Anda sukai (contoh: `GadgetIn`, `KompasTV`, `Lofi Girl`) → **Cari** → pilih dari hasil pencarian.
-   - **Mode Ringan**: Biarkan **Otomatis** (`Auto (Aktif)` di TV RAM ≤ 2 GB), atau ubah ke **Aktif** jika TV masih terasa berat.
-   - **Lokasi Cuaca**: Buka **Lokasi Cuaca**, pilih **Deteksi Otomatis**, pilih kota dari daftar, atau **Matikan Cuaca**.
-2. Di layar utama, klik tombol **`+`** di ujung Dock (atau **tahan tombol OK 0,5 detik** di tab Aplikasi) untuk menyematkan aplikasi favorit ke Dock.
+Pilih salah satu cara berikut:
 
----
+1. **Lewat flashdisk atau Send Files to TV (tanpa PC):** pasang aplikasi **Send Files to TV** dan **File Manager** (misalnya Cx File Explorer) di TV, kirim atau salin `litetv-launcher.apk`, lalu buka file tersebut dan izinkan instalasi dari sumber tidak dikenal.
+2. **Lewat PC menggunakan ADB:** aktifkan **Opsi Developer** di TV (**Setelan → Preferensi Perangkat → Tentang**, klik **Build** 7 kali), nyalakan **USB/Network Debugging**, catat IP TV dari info Wi-Fi, lalu jalankan:
+   ```bash
+   adb connect <IP_TV_ANDA>:5555
+   adb install -r litetv-launcher.apk
+   ```
 
-## Kontrol Remote TV (D-Pad)
+### 3. Jadikan launcher utama
 
-- **`←` `↑` `↓` `→`**: Navigasi antar tab, Dock, baris Terakhir Dibuka & YouTube Favorit, grid aplikasi, dan Setelan.
-- **`OK` / `Enter`**: Membuka aplikasi atau video YouTube, memilih wallpaper, atau mengubah setelan.
-- **Tahan `OK` (`550ms`)**: Mengatur posisi/hapus item Dock (**Geser Kiri**, **Geser Kanan**, **Hapus**), atau pin/unpin di tab **Aplikasi**.
-- **`Back`**: Menutup input/dropdown/modal/Mode Jam atau kembali ke Beranda.
+Pada Android TV standar atau TV Box, tekan tombol **Home** di remote, pilih **LiteTV**, lalu pilih **Selalu**.
 
----
-
-## Panduan Developer & Build Lokal
-
-**Prasyarat**: Node.js 20+, JDK 21, dan Android SDK (untuk build APK).
+Beberapa firmware Google TV atau TV pabrikan mengunci tombol Home ke launcher bawaan. Jika TV selalu kembali ke tampilan lama, Anda bisa menonaktifkan launcher bawaan lewat ADB:
 
 ```bash
-# 1. Install dependensi
+# Pilih salah satu sesuai paket launcher bawaan TV Anda:
+# - com.google.android.tvlauncher (Android TV klasik)
+# - com.google.android.apps.tv.launcherx (Google TV)
+adb shell pm disable-user --user 0 com.google.android.tvlauncher
+```
+
+### 4. Pengaturan awal
+
+Buka **Setelan** lewat ikon gerigi di kanan atas untuk memilih wallpaper, menyalakan atau mematikan **Mode Ringan**, mengatur **Lokasi Cuaca**, dan mencari **Channel YouTube** (misalnya `GadgetIn`, `KompasTV`, atau `Lofi Girl`). Untuk menambah aplikasi ke Dock, klik tombol `+` di ujung Dock atau tahan tombol `OK` selama 0,5 detik pada ikon di tab **Aplikasi**.
+
+## Kontrol remote TV
+
+- `←` `↑` `↓` `→` untuk berpindah antar tab, Dock, baris video, daftar aplikasi, dan panel Setelan.
+- `OK` atau `Enter` untuk membuka aplikasi, memutar video, atau mengubah setelan.
+- Tahan `OK` (550 ms) pada item Dock untuk menggeser kiri/kanan atau menghapusnya, atau pada tab **Aplikasi** untuk pin/unpin ke Dock.
+- `Back` untuk menutup panel, modal, Mode Jam, atau kembali ke Beranda.
+
+## Cara uninstall dan kembali ke launcher bawaan
+
+Jika sebelumnya Anda menonaktifkan launcher bawaan lewat ADB, **aktifkan kembali launcher bawaan terlebih dahulu** sebelum menghapus LiteTV agar TV tidak kehilangan layar utama:
+
+```bash
+adb shell pm enable com.google.android.tvlauncher
+# atau untuk Google TV:
+# adb shell pm enable com.google.android.apps.tv.launcherx
+```
+
+Setelah itu, hapus LiteTV Launcher lewat **Setelan → Aplikasi → LiteTV → Uninstall** di TV, atau lewat ADB:
+
+```bash
+adb uninstall com.litetv.launcher
+```
+
+## Build lokal dan kustomisasi
+
+Prasyarat: Node.js 20+, JDK 21, dan Android SDK.
+
+```bash
 npm install
-
-# 2. Preview web di browser (lengkap dengan proxy /yt-rss & /yt-channel)
-npm run dev
-
-# 3. Cek lint (Oxlint) & build produksi
-npm run lint
-npm run build
-
-# 4. Sinkronkan ke proyek Android
-npx cap sync android
+npm run dev          # Preview web beserta proxy /yt-rss & /yt-channel
+npm run lint         # Cek lint dengan Oxlint
+npm run build        # Build produksi ke dist/
+npx cap sync android # Sinkronkan aset web ke proyek Android
 ```
 
 Untuk membuat APK secara lokal:
+
 ```bash
 cd android
-# Build debug APK (langsung bisa diinstall ke TV)
-./gradlew assembleDebug
-
-# Atau build release APK (butuh signing keystore)
-./gradlew assembleRelease
+./gradlew assembleDebug    # APK debug, langsung bisa diinstall ke TV
+./gradlew assembleRelease  # APK release (butuh signing keystore)
 ```
 
-### Struktur Proyek
-- `src/App.tsx`: Orchestrator utama launcher dan komposisi state/layout.
-- `src/hooks/`: Hook per domain (`useWeather.ts`, `useYouTubeFeed.ts`, `useLauncherApps.ts`, `useSystemPrefs.ts`, `useTvOverlays.ts`) dan navigasi remote D-Pad (`useTvNavigation.ts`, `tvOverlayKeys.ts`, `tvContentKeys.ts`).
-- `src/components/`: Komponen UI (`TopNav.tsx`, `Dock.tsx`, `Clock.tsx`, `AppGrid.tsx`, `RecentAppsRow.tsx`, `YouTubeFeedRow.tsx`, `SettingsDrawer.tsx`, `SettingsChannelsView.tsx`, `SettingsWeatherView.tsx`, `FavoritePickerModal.tsx`, `BootSplash.tsx`, `AppIcons.tsx`).
-- `src/nativeBridge.ts` & `src/youtubeService.ts`: Bridge Capacitor + cache aplikasi, serta pencarian channel dan feed RSS YouTube.
+Struktur kode utama:
+
+- `src/App.tsx`: orkestrasi utama layout dan state launcher.
+- `src/hooks/`: hook per domain (`useWeather.ts`, `useYouTubeFeed.ts`, `useLauncherApps.ts`, `useSystemPrefs.ts`, `useTvOverlays.ts`) dan navigasi D-Pad (`useTvNavigation.ts`, `tvOverlayKeys.ts`, `tvContentKeys.ts`).
+- `src/components/`: komponen UI (`TopNav.tsx`, `Dock.tsx`, `Clock.tsx`, `AppGrid.tsx`, `RecentAppsRow.tsx`, `YouTubeFeedRow.tsx`, `SettingsDrawer.tsx`, `SettingsChannelsView.tsx`, `SettingsWeatherView.tsx`, `FavoritePickerModal.tsx`, `BootSplash.tsx`, `AppIcons.tsx`).
+- `src/nativeBridge.ts` & `src/youtubeService.ts`: bridge Capacitor dan layanan RSS/pencarian YouTube.
 - `android/app/src/main/java/com/litetv/launcher/`: `MainActivity.java`, `TvBridgePlugin.java`, `AppIconCache.java`, `YouTubeScraper.java`.
 
-### Kustomisasi Sumber Kode
-- **Wallpaper**: Taruh file `.svg`, `.png`, `.jpg`, `.jpeg`, atau `.webp` ke `src/assets/wallpapers/` — otomatis muncul di Setelan.
-- **Preset Channel Bawaan**: Isi array `YOUTUBE_CHANNEL_PRESETS` di `src/youtubeChannels.ts` (format `UC...`).
-- **Suara Navigasi**: Ganti `android/app/src/main/res/raw/nav_click.wav` dan `src/assets/sfx/nav_click.wav`.
-- **Rilis Otomatis via GitHub Actions**: Workflow [build-apk.yml](.github/workflows/build-apk.yml) otomatis mem-build APK saat push/tag `v*`. Untuk APK *release* tertandatangani, tambahkan repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, dan `ANDROID_KEY_PASSWORD` (jika kosong, workflow otomatis fallback ke `assembleDebug` yang tetap bisa langsung diinstall).
+Untuk kustomisasi sumber kode: taruh wallpaper baru (`.svg`, `.png`, `.jpg`, `.jpeg`, `.webp`) ke `src/assets/wallpapers/`, atur preset channel bawaan di `YOUTUBE_CHANNEL_PRESETS` pada `src/youtubeChannels.ts`, atau ganti suara klik di `android/app/src/main/res/raw/nav_click.wav` dan `src/assets/sfx/nav_click.wav`. Workflow [build-apk.yml](.github/workflows/build-apk.yml) akan mem-build APK otomatis saat push dan melampirkannya ke GitHub Release saat ada push tag `v*` (tambahkan secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, dan `ANDROID_KEY_PASSWORD` jika ingin APK *release* tertandatangani).
