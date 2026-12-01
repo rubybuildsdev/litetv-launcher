@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">TV Keluarga</string>
-    <string name="title_activity_main">TV Keluarga</string>
-    <string name="package_name">com.ruby.tvlauncher</string>
-    <string name="custom_url_scheme">com.ruby.tvlauncher</string>
+    <string name="app_name">LiteTV</string>
+    <string name="title_activity_main">LiteTV</string>
+    <string name="package_name">com.litetv.launcher</string>
+    <string name="custom_url_scheme">com.litetv.launcher</string>
 </resources>

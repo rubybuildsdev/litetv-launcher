@@ -56,20 +56,20 @@ jobs:
               -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
             rm -f release.keystore
-            cp app/build/outputs/apk/release/app-release.apk ../tv-keluarga.apk
+            cp app/build/outputs/apk/release/app-release.apk ../litetv-launcher.apk
           else
             ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ../tv-keluarga.apk
+            cp app/build/outputs/apk/debug/app-debug.apk ../litetv-launcher.apk
           fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tv-keluarga-apk
-          path: tv-keluarga.apk
+          name: litetv-launcher-apk
+          path: litetv-launcher.apk
 
       - name: Attach APK to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: tv-keluarga.apk
+          files: litetv-launcher.apk

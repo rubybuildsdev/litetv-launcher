@@ -1,4 +1,4 @@
-package com.ruby.tvlauncher;
+package com.litetv.launcher;
 
 import android.net.Uri;
 import android.text.Html;

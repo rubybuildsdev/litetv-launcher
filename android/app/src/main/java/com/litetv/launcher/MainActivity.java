@@ -1,4 +1,4 @@
-package com.ruby.tvlauncher;
+package com.litetv.launcher;
 
 import android.os.Bundle;
 import android.view.KeyEvent;

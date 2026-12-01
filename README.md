@@ -1,8 +1,8 @@
-# TV Keluarga (`tv-launcher`)
+# LiteTV Launcher (`litetv-launcher`)
 
 Peluncur (**Android TV Launcher**) yang ringan, bersih, dan ramah remote D-Pad — dirancang khusus agar tetap responsif di **Android TV low-end (RAM 1–2 GB)** maupun TV spesifikasi tinggi. Dibangun dengan **React 19 + TypeScript + Vite + Tailwind CSS v4** dan **Capacitor 8**.
 
-> **Quick Start (English):** Download the latest `.apk` from **Releases** (or **Actions → `tv-keluarga-apk`**), sideload it to your Android TV via **Send Files to TV**, USB drive, or `adb install -r tv-keluarga.apk`, then press Home and set **TV Keluarga** as your default launcher. Weather location (IP auto-detect or city list), YouTube channels (search by channel name, `@handle`, or `UC...` ID), and **Mode Ringan** (low-RAM mode) are all configurable inside **Setelan** without editing code.
+> **Quick Start (English):** Download the latest `.apk` from **Releases** (or **Actions → `litetv-launcher-apk`**), sideload it to your Android TV via **Send Files to TV**, USB drive, or `adb install -r litetv-launcher.apk`, then press Home and set **LiteTV** as your default launcher. Weather location (IP auto-detect or city list), YouTube channels (search by channel name, `@handle`, or `UC...` ID), and **Mode Ringan** (low-RAM mode) are all configurable inside **Setelan** without editing code.
 
 ---
 
@@ -24,13 +24,13 @@ Peluncur (**Android TV Launcher**) yang ringan, bersih, dan ramah remote D-Pad �
 ## Panduan Pasang Langsung di Android TV (Tanpa Coding)
 
 ### 1. Unduh APK
-1. Buka tab **Releases** di repo GitHub ini dan unduh file `tv-keluarga.apk` *(atau ambil dari tab **Actions → build workflow terbaru → Artifacts `tv-keluarga-apk`**)*.
+1. Buka tab **Releases** di repo GitHub ini dan unduh file `litetv-launcher.apk` *(atau ambil dari tab **Actions → build workflow terbaru → Artifacts `litetv-launcher-apk`**)*.
 
 ### 2. Pasang ke Android TV
 Pilih salah satu cara paling mudah:
 - **Cara A — Lewat Flashdisk / Send Files to TV (tanpa PC)**:
   1. Pasang aplikasi **Send Files to TV** dan **File Manager** (mis. Cx File Explorer / FX) di Android TV dari Play Store.
-  2. Kirim `tv-keluarga.apk` dari HP ke TV (atau salin lewat flashdisk USB).
+  2. Kirim `litetv-launcher.apk` dari HP ke TV (atau salin lewat flashdisk USB).
   3. Buka file APK dari File Manager di TV → izinkan **"Sumber tidak dikenal / Unknown sources"** → klik **Install**.
 - **Cara B — Lewat PC/Laptop menggunakan ADB**:
   1. Di TV, buka **Setelan → Preferensi Perangkat → Tentang**, klik **Build** 7× untuk mengaktifkan *Opsi Developer*.
@@ -38,11 +38,11 @@ Pilih salah satu cara paling mudah:
   3. Jalankan di PC:
      ```bash
      adb connect <IP_TV_ANDA>:5555
-     adb install -r tv-keluarga.apk
+     adb install -r litetv-launcher.apk
      ```
 
 ### 3. Jadikan Launcher Utama (Tombol Home)
-- **Pada Android TV standar / TV Box**: Tekan tombol **Home** di remote → pilih **TV Keluarga** → pilih **Selalu (Always)**.
+- **Pada Android TV standar / TV Box**: Tekan tombol **Home** di remote → pilih **LiteTV** → pilih **Selalu (Always)**.
 - **Jika Google TV / Android TV bawaan tetap kembali ke launcher lama**: Beberapa firmware TV mengunci launcher pabrik. Anda bisa menonaktifkannya lewat ADB (bisa dikembalikan kapan saja):
   ```bash
   # Cek paket launcher bawaan (biasanya salah satu di bawah):
@@ -108,7 +108,7 @@ cd android
 - `src/hooks/`: Hook per domain (`useWeather.ts`, `useYouTubeFeed.ts`, `useLauncherApps.ts`, `useSystemPrefs.ts`, `useTvOverlays.ts`) dan navigasi remote D-Pad (`useTvNavigation.ts`, `tvOverlayKeys.ts`, `tvContentKeys.ts`).
 - `src/components/`: Komponen UI (`TopNav.tsx`, `Dock.tsx`, `Clock.tsx`, `AppGrid.tsx`, `RecentAppsRow.tsx`, `YouTubeFeedRow.tsx`, `SettingsDrawer.tsx`, `SettingsChannelsView.tsx`, `SettingsWeatherView.tsx`, `FavoritePickerModal.tsx`, `BootSplash.tsx`, `AppIcons.tsx`).
 - `src/nativeBridge.ts` & `src/youtubeService.ts`: Bridge Capacitor + cache aplikasi, serta pencarian channel dan feed RSS YouTube.
-- `android/app/src/main/java/com/ruby/tvlauncher/`: `MainActivity.java`, `TvBridgePlugin.java`, `AppIconCache.java`, `YouTubeScraper.java`.
+- `android/app/src/main/java/com/litetv/launcher/`: `MainActivity.java`, `TvBridgePlugin.java`, `AppIconCache.java`, `YouTubeScraper.java`.
 
 ### Kustomisasi Sumber Kode
 - **Wallpaper**: Taruh file `.svg`, `.png`, `.jpg`, `.jpeg`, atau `.webp` ke `src/assets/wallpapers/` — otomatis muncul di Setelan.

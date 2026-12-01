@@ -1,4 +1,4 @@
-# Design System — TV Keluarga
+# Design System — LiteTV Launcher
 
 ## Visual World: Clean Living Room Cinema (Android TV)
 

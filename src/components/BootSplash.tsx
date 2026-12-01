@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import logoSrc from '../assets/logo-tv-keluarga.png';
+import logoSrc from '../assets/logo-litetv.png';
 
 interface BootSplashProps {
   onDone: () => void;
@@ -67,7 +67,7 @@ export function BootSplash({ onDone }: BootSplashProps) {
       <div className="tv-splash-logo relative w-28 h-28 rounded-[28px] overflow-hidden flex items-center justify-center bg-[#F7F5F0] shadow-[0_14px_36px_rgba(15,23,42,0.08)] border border-sky-400/20">
         <img
           src={logoSrc}
-          alt="TV Keluarga"
+          alt="LiteTV"
           width={112}
           height={112}
           className="w-full h-full object-contain"
@@ -78,7 +78,7 @@ export function BootSplash({ onDone }: BootSplashProps) {
       {/* Nama aplikasi */}
       <div className="tv-splash-text mt-5 text-center">
         <h1 className="text-2xl font-bold tracking-tight text-[#0f172a]">
-          TV Keluarga
+          LiteTV
         </h1>
         <p className="mt-1 text-xs font-medium tracking-wide text-slate-500">
           Ruang Hiburan Rumah

@@ -12,7 +12,7 @@ Keluarga di ruang tamu (orang tua dan anak-anak) yang mengoperasikan **Android T
 
 ## Product Purpose
 
-**TV Keluarga** (`com.ruby.tvlauncher`) adalah peluncur Android TV ringan, bersih, dan instan untuk membuka Live TV, aplikasi streaming favorit, dan video YouTube pilihan dalam 1–2 klik tanpa antarmuka penuh sesak.
+**LiteTV Launcher** (`com.litetv.launcher`) adalah peluncur Android TV ringan, bersih, dan instan untuk membuka Live TV, aplikasi streaming favorit, dan video YouTube pilihan dalam 1–2 klik tanpa antarmuka penuh sesak.
 
 ## Positioning
 
@@ -38,7 +38,7 @@ Launcher ruang keluarga bergaya lapang (Dock-only di layar utama + Lapisan 2 saa
 
 ## Brand Commitments
 
-- Nama aplikasi di perangkat: **TV Keluarga** (`com.ruby.tvlauncher`).
+- Nama aplikasi di perangkat: **LiteTV** (`com.litetv.launcher`).
 - Bebas `backdrop-filter: blur` dan bebas clutter petunjuk tombol di layar utama/modal.
 
 ## Product Principles
