@@ -2,7 +2,7 @@
 
 Peluncur (**Android TV Launcher**) yang ringan, bersih, dan ramah remote D-Pad — dirancang khusus agar tetap responsif di **Android TV low-end (RAM 1–2 GB)** maupun TV spesifikasi tinggi. Dibangun dengan **React 19 + TypeScript + Vite + Tailwind CSS v4** dan **Capacitor 8**.
 
-> **Quick Start (English):** Download the latest `.apk` from **Releases** (or **Actions → `tv-keluarga-apk`**), sideload it to your Android TV via **Send Files to TV**, USB drive, or `adb install -r tv-keluarga.apk`, then press Home and set **TV Keluarga** as your default launcher. Weather location (IP auto-detect or city list), YouTube channels (`@handle` or `UC...` ID), and **Mode Ringan** (low-RAM mode) are all configurable inside **Setelan** without editing code.
+> **Quick Start (English):** Download the latest `.apk` from **Releases** (or **Actions → `tv-keluarga-apk`**), sideload it to your Android TV via **Send Files to TV**, USB drive, or `adb install -r tv-keluarga.apk`, then press Home and set **TV Keluarga** as your default launcher. Weather location (IP auto-detect or city list), YouTube channels (search by channel name, `@handle`, or `UC...` ID), and **Mode Ringan** (low-RAM mode) are all configurable inside **Setelan** without editing code.
 
 ---
 
@@ -10,7 +10,7 @@ Peluncur (**Android TV Launcher**) yang ringan, bersih, dan ramah remote D-Pad �
 
 - **Beranda Bersih & Ringan**: Jam & tanggal real-time (mengikuti zona waktu perangkat), cuaca otomatis sesuai lokasi Anda, parallax wallpaper halus, serta Dock `16:9` dengan indikator `ON AIR` Live TV dan aplikasi terakhir dibuka.
 - **Scroll Bawah (Lapisan 2)**: Menampilkan baris **Terakhir Dibuka** dan **YouTube Favorit** (via RSS publik YouTube tanpa login/API key, cache 30 menit, otomatis sembunyi saat kosong/offline).
-- **Semua Aplikasi**: Mendeteksi app `LEANBACK_LAUNCHER` dan `LAUNCHER` lewat `TvBridgePlugin` native dengan cache 2 lapis (memori + disk WebP `320×180` banner & `144×144` ikon) di background thread.
+- **Semua Aplikasi**: Mendeteksi app `LEANBACK_LAUNCHER` dan `LAUNCHER` lewat modul native (`TvBridgePlugin` & `AppIconCache`) dengan cache 2 lapis (memori + disk WebP `320×180` banner & `144×144` ikon) di background thread.
 - **Mode Ringan Otomatis (TV Low-End)**: Membaca kapasitas RAM asli Android (`ActivityManager`) untuk otomatis mematikan animasi berat, parallax wallpaper, sheen loop, smooth scroll, dan BootSplash pada perangkat RAM ≤ 2 GB (bisa juga diatur manual di Setelan).
 - **Mode Jam (Screensaver)**: Aktif otomatis setelah 3 menit idle atau manual dari Setelan, memakai font bundled **Figtree** dan efek *depth occlusion* pada wallpaper bawaan.
 - **Suara Navigasi Native (`SoundPool`)**: Respons audio rendah-latensi via Android `SoundPool` dengan fallback Web Audio di browser.
@@ -59,8 +59,8 @@ Pilih salah satu cara paling mudah:
 1. Buka **Setelan** (ikon gerigi kanan atas):
    - **Wallpaper**: Pilih wallpaper Beranda dan Mode Jam.
    - **Channel YouTube**: Buka **Channel YouTube**, ketik nama channel yang Anda sukai (contoh: `GadgetIn`, `KompasTV`, `Lofi Girl`) → **Cari** → pilih dari hasil pencarian.
-   - **Mode Ringan**: Biarkan **Auto / Otomatis** (menyala sendiri di TV RAM ≤ 2 GB), atau ubah ke **Aktif** jika TV masih terasa berat.
-   - **Lokasi Cuaca**: Buka **Lokasi Cuaca**, klik **Deteksi Otomatis** atau pilih kota terdekat dari daftar.
+   - **Mode Ringan**: Biarkan **Otomatis** (`Auto (Aktif)` di TV RAM ≤ 2 GB), atau ubah ke **Aktif** jika TV masih terasa berat.
+   - **Lokasi Cuaca**: Buka **Lokasi Cuaca**, pilih **Deteksi Otomatis**, pilih kota dari daftar, atau **Matikan Cuaca**.
 2. Di layar utama, klik tombol **`+`** di ujung Dock (atau **tahan tombol OK 0,5 detik** di tab Aplikasi) untuk menyematkan aplikasi favorit ke Dock.
 
 ---
@@ -102,6 +102,13 @@ cd android
 # Atau build release APK (butuh signing keystore)
 ./gradlew assembleRelease
 ```
+
+### Struktur Proyek
+- `src/App.tsx`: Orchestrator utama launcher dan komposisi state/layout.
+- `src/hooks/`: Hook per domain (`useWeather.ts`, `useYouTubeFeed.ts`, `useLauncherApps.ts`, `useSystemPrefs.ts`, `useTvOverlays.ts`) dan navigasi remote D-Pad (`useTvNavigation.ts`, `tvOverlayKeys.ts`, `tvContentKeys.ts`).
+- `src/components/`: Komponen UI (`TopNav.tsx`, `Dock.tsx`, `Clock.tsx`, `AppGrid.tsx`, `RecentAppsRow.tsx`, `YouTubeFeedRow.tsx`, `SettingsDrawer.tsx`, `SettingsChannelsView.tsx`, `SettingsWeatherView.tsx`, `FavoritePickerModal.tsx`, `BootSplash.tsx`, `AppIcons.tsx`).
+- `src/nativeBridge.ts` & `src/youtubeService.ts`: Bridge Capacitor + cache aplikasi, serta pencarian channel dan feed RSS YouTube.
+- `android/app/src/main/java/com/ruby/tvlauncher/`: `MainActivity.java`, `TvBridgePlugin.java`, `AppIconCache.java`, `YouTubeScraper.java`.
 
 ### Kustomisasi Sumber Kode
 - **Wallpaper**: Taruh file `.svg`, `.png`, `.jpg`, `.jpeg`, atau `.webp` ke `src/assets/wallpapers/` — otomatis muncul di Setelan.
