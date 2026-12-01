@@ -70,18 +70,19 @@ export const HomeClockBlock = memo(function HomeClockBlock({
   weather,
   lastOpenedAppName,
 }: {
-  weather: WeatherInfo;
+  weather: WeatherInfo | null;
   lastOpenedAppName?: string | null;
 }) {
   const { timeStr, dateStr, hour, dayOfYear, weekOfYear } = useMinuteClock();
   const [subtitleIdx, setSubtitleIdx] = useState(0);
 
   const subtitleKinds = useMemo(() => {
-    const list: ('weather' | 'recent' | 'calendar' | 'quote')[] = ['weather'];
+    const list: ('weather' | 'recent' | 'calendar' | 'quote')[] = [];
+    if (weather) list.push('weather');
     if (lastOpenedAppName) list.push('recent');
     list.push('calendar', 'quote');
     return list;
-  }, [lastOpenedAppName]);
+  }, [weather, lastOpenedAppName]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -120,7 +121,7 @@ export const HomeClockBlock = memo(function HomeClockBlock({
           key={activeKind}
           className="tv-clock-tick mt-3 inline-flex items-center gap-2 rounded-full tv-pill px-3.5 py-1 text-xs"
         >
-          {activeKind === 'weather' && (
+          {activeKind === 'weather' && weather && (
             <>
               <WeatherGlyph code={weather.code} />
               <span className="tabular-clock font-semibold text-[var(--tv-text)]">{weather.temp}°</span>
@@ -171,7 +172,7 @@ export const LockClockScreen = memo(function LockClockScreen({
   wallpaperName,
   onDismiss,
 }: {
-  weather: WeatherInfo;
+  weather: WeatherInfo | null;
   wallpaperId?: string;
   wallpaperSrc?: string;
   wallpaperName?: string;
@@ -228,26 +229,28 @@ export const LockClockScreen = memo(function LockClockScreen({
         </p>
       </div>
 
-      <div className="relative z-30 mt-28 flex items-center gap-3">
-        <div className="tv-pill rounded-2xl px-4 py-2 min-w-[144px]">
-          <div className="text-[10px] uppercase tracking-wider font-bold text-white/70">
-            {weather.city}
+      {weather && (
+        <div className="relative z-30 mt-28 flex items-center gap-3">
+          <div className="tv-pill rounded-2xl px-4 py-2 min-w-[144px]">
+            <div className="text-[10px] uppercase tracking-wider font-bold text-white/70">
+              {weather.city}
+            </div>
+            <div className="tabular-clock text-sm font-bold text-white mt-0.5 flex items-center gap-1.5">
+              <span>{weather.temp}°</span>
+              <span>{weather.label}</span>
+            </div>
           </div>
-          <div className="tabular-clock text-sm font-bold text-white mt-0.5 flex items-center gap-1.5">
-            <span>{weather.temp}°</span>
-            <span>{weather.label}</span>
-          </div>
-        </div>
 
-        <div className="tv-pill rounded-2xl px-4 py-2 min-w-[132px]">
-          <div className="text-[10px] uppercase tracking-wider font-bold text-white/70">
-            Terbit
-          </div>
-          <div className="tabular-clock text-sm font-bold text-white mt-0.5">
-            {weather.sunrise} WIB
+          <div className="tv-pill rounded-2xl px-4 py-2 min-w-[132px]">
+            <div className="text-[10px] uppercase tracking-wider font-bold text-white/70">
+              Terbit
+            </div>
+            <div className="tabular-clock text-sm font-bold text-white mt-0.5">
+              {weather.sunrise}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <p className="z-30 text-xs font-semibold text-white/75 drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
         Tekan OK untuk membuka

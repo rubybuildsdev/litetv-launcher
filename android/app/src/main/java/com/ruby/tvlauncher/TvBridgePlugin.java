@@ -1,5 +1,6 @@
 package com.ruby.tvlauncher;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.media.AudioAttributes;
@@ -16,6 +17,7 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.net.Uri;
 import android.provider.Settings;
+import android.text.Html;
 import android.util.Xml;
 
 import com.getcapacitor.JSArray;
@@ -25,11 +27,13 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -43,6 +47,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.xmlpull.v1.XmlPullParser;
 
 @CapacitorPlugin(name = "TvBridge")
@@ -471,6 +477,8 @@ public class TvBridgePlugin extends Plugin {
     public void getDockSignals(PluginCall call) {
         boolean liveTvReady = false;
         int liveTvInputCount = 0;
+        boolean isLowRam = false;
+        long totalRamMb = 0;
         try {
             TvInputManager tvInputManager =
                     (TvInputManager) getContext().getSystemService(Context.TV_INPUT_SERVICE);
@@ -485,9 +493,28 @@ public class TvBridgePlugin extends Plugin {
             liveTvReady = false;
             liveTvInputCount = 0;
         }
+        try {
+            ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                isLowRam = am.isLowRamDevice();
+                ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
+                am.getMemoryInfo(memInfo);
+                if (memInfo.totalMem > 0) {
+                    totalRamMb = memInfo.totalMem / (1024L * 1024L);
+                    // Perangkat Android TV RAM 1-2 GB tidak selalu punya flag ro.config.low_ram
+                    if (memInfo.totalMem <= 2_300_000_000L) {
+                        isLowRam = true;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Abaikan jika gagal membaca kapasitas memori perangkat
+        }
         JSObject ret = new JSObject();
         ret.put("liveTvReady", liveTvReady);
         ret.put("liveTvInputCount", liveTvInputCount);
+        ret.put("isLowRam", isLowRam);
+        ret.put("totalRamMb", totalRamMb);
         call.resolve(ret);
     }
 
@@ -526,6 +553,137 @@ public class TvBridgePlugin extends Plugin {
                 call.resolve();
             } catch (Exception ex) {
                 call.reject("Gagal membuka URL: " + ex.getMessage());
+            }
+        }
+    }
+
+    private static final Pattern YT_CHANNEL_ID_PATTERN = Pattern.compile("(UC[A-Za-z0-9_-]{22})");
+    private static final Pattern YT_HANDLE_URL_PATTERN = Pattern.compile("youtube\\.com/@([A-Za-z0-9._-]+)");
+    private static final Pattern YT_HTML_ID_PATTERN =
+            Pattern.compile("(?:channel_id=|\"externalId\"\\s*:\\s*\"|\"browseId\"\\s*:\\s*\")(UC[A-Za-z0-9_-]{22})");
+    private static final Pattern HTML_TITLE_PATTERN = Pattern.compile("<title>([^<]+)</title>", Pattern.CASE_INSENSITIVE);
+
+    @PluginMethod
+    public void resolveYouTubeChannel(PluginCall call) {
+        String raw = call.getString("input", "");
+        String trimmed = raw != null ? raw.trim() : "";
+        if (trimmed.isEmpty()) {
+            call.reject("Input channel kosong");
+            return;
+        }
+        if (bgExecutor.isShutdown()) {
+            call.reject("Plugin sedang ditutup");
+            return;
+        }
+        try {
+            bgExecutor.execute(() -> {
+                try {
+                    JSObject resolved = resolveChannelSync(trimmed);
+                    if (resolved == null) {
+                        call.reject("Channel YouTube tidak ditemukan");
+                    } else {
+                        call.resolve(resolved);
+                    }
+                } catch (Exception e) {
+                    call.reject("Gagal mencari channel: " + e.getMessage());
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            call.reject("Plugin sedang ditutup");
+        }
+    }
+
+    private JSObject resolveChannelSync(String input) {
+        Matcher idMatcher = YT_CHANNEL_ID_PATTERN.matcher(input);
+        if (idMatcher.find() && (input.startsWith("UC") || input.contains("/channel/"))) {
+            String channelId = idMatcher.group(1);
+            String title = fetchRssChannelTitle(channelId);
+            JSObject obj = new JSObject();
+            obj.put("id", channelId);
+            obj.put("name", title != null && !title.isEmpty() ? title : channelId);
+            return obj;
+        }
+
+        String handle = null;
+        Matcher urlHandle = YT_HANDLE_URL_PATTERN.matcher(input);
+        if (urlHandle.find()) {
+            handle = urlHandle.group(1);
+        } else if (input.startsWith("@")) {
+            handle = input.substring(1).trim();
+        } else if (input.matches("[A-Za-z0-9._-]+")) {
+            handle = input;
+        }
+        if (handle == null || handle.isEmpty() || !handle.matches("[A-Za-z0-9._-]+")) {
+            return null;
+        }
+
+        String html = fetchTextBounded("https://www.youtube.com/@" + Uri.encode(handle), "Mozilla/5.0", 512 * 1024);
+        if (html == null || html.isEmpty()) return null;
+
+        Matcher htmlId = YT_HTML_ID_PATTERN.matcher(html);
+        if (!htmlId.find()) return null;
+        String channelId = htmlId.group(1);
+
+        String name = "@" + handle;
+        Matcher titleMatcher = HTML_TITLE_PATTERN.matcher(html);
+        if (titleMatcher.find()) {
+            String decoded = Html.fromHtml(titleMatcher.group(1), Html.FROM_HTML_MODE_LEGACY).toString().trim();
+            if (decoded.endsWith(" - YouTube")) {
+                decoded = decoded.substring(0, decoded.length() - " - YouTube".length()).trim();
+            }
+            if (!decoded.isEmpty() && !"YouTube".equalsIgnoreCase(decoded)) {
+                name = decoded;
+            }
+        }
+
+        JSObject obj = new JSObject();
+        obj.put("id", channelId);
+        obj.put("name", name);
+        return obj;
+    }
+
+    private String fetchRssChannelTitle(String channelId) {
+        String xml = fetchTextBounded(
+                "https://www.youtube.com/feeds/videos.xml?channel_id=" + Uri.encode(channelId),
+                "TVKeluarga/1.0 (Android TV)",
+                64 * 1024
+        );
+        if (xml == null || xml.isEmpty()) return null;
+        Matcher m = HTML_TITLE_PATTERN.matcher(xml);
+        if (!m.find()) return null;
+        String decoded = Html.fromHtml(m.group(1), Html.FROM_HTML_MODE_LEGACY).toString().trim();
+        return decoded.isEmpty() ? null : decoded;
+    }
+
+    private String fetchTextBounded(String targetUrl, String userAgent, int maxBytes) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(targetUrl);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(6000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", userAgent);
+            if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                return null;
+            }
+            try (InputStream is = conn.getInputStream();
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int total = 0;
+                int n;
+                while (total < maxBytes && (n = is.read(buf, 0, Math.min(buf.length, maxBytes - total))) != -1) {
+                    out.write(buf, 0, n);
+                    total += n;
+                }
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            }
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
             }
         }
     }
@@ -610,6 +768,9 @@ public class TvBridgePlugin extends Plugin {
 
     private List<JSObject> fetchSingleChannelRss(String channelId, int maxItems) {
         List<JSObject> results = new ArrayList<>();
+        if (channelId == null || !channelId.startsWith("UC")) {
+            return results;
+        }
         HttpURLConnection conn = null;
         try {
             URL url = new URL("https://www.youtube.com/feeds/videos.xml?channel_id=" + Uri.encode(channelId));

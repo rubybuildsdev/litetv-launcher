@@ -23,11 +23,14 @@ interface CachedAppMeta {
 export interface DockSignals {
   liveTvReady: boolean;
   liveTvInputCount: number;
+  isLowRam: boolean;
+  totalRamMb: number;
 }
 
 interface TvBridgePlugin {
   getInstalledApps(): Promise<{ apps: NativeInstalledApp[] }>;
   getDockSignals(): Promise<DockSignals>;
+  resolveYouTubeChannel(options: { input: string }): Promise<{ id: string; name: string }>;
   fetchYouTubeFeed(options: {
     channelIds: string[];
     maxPerChannel?: number;
@@ -229,17 +232,84 @@ export async function openTvSystem(target: 'settings' | 'wifi' | 'input'): Promi
 
 export async function getDockSignals(): Promise<DockSignals> {
   if (!isNative) {
-    return { liveTvReady: true, liveTvInputCount: 1 };
+    const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }) : null;
+    const memGb = typeof nav?.deviceMemory === 'number' ? nav.deviceMemory : 0;
+    return {
+      liveTvReady: true,
+      liveTvInputCount: 1,
+      isLowRam: memGb > 0 && memGb <= 2,
+      totalRamMb: memGb > 0 ? Math.round(memGb * 1024) : 0,
+    };
   }
   try {
     const res = await TvBridge.getDockSignals();
     return {
       liveTvReady: Boolean(res?.liveTvReady),
       liveTvInputCount: Number(res?.liveTvInputCount ?? 0),
+      isLowRam: Boolean(res?.isLowRam),
+      totalRamMb: Number(res?.totalRamMb ?? 0),
     };
   } catch {
-    return { liveTvReady: false, liveTvInputCount: 0 };
+    return { liveTvReady: false, liveTvInputCount: 0, isLowRam: false, totalRamMb: 0 };
   }
+}
+
+export async function resolveYouTubeChannel(input: string): Promise<{ id: string; name: string }> {
+  const trimmed = input.trim();
+  if (!trimmed) {
+    throw new Error('Masukkan @handle atau ID channel YouTube');
+  }
+  if (isNative) {
+    return TvBridge.resolveYouTubeChannel({ input: trimmed });
+  }
+
+  // Preview browser via Vite proxy (/yt-rss dan /yt-channel)
+  const ucMatch = trimmed.match(/(UC[A-Za-z0-9_-]{22})/);
+  if (ucMatch && (trimmed.startsWith('UC') || trimmed.includes('/channel/'))) {
+    const channelId = ucMatch[1];
+    try {
+      const res = await fetch(`/yt-rss?channel_id=${encodeURIComponent(channelId)}`);
+      if (res.ok) {
+        const xml = await res.text();
+        const doc = new DOMParser().parseFromString(xml, 'application/xml');
+        const title = doc.querySelector('feed > title')?.textContent?.trim();
+        return { id: channelId, name: title || channelId };
+      }
+    } catch {
+      // Fallback ke ID jika offline di preview
+    }
+    return { id: channelId, name: channelId };
+  }
+
+  const urlHandle = trimmed.match(/youtube\.com\/@([A-Za-z0-9._-]+)/);
+  const handle = urlHandle
+    ? urlHandle[1]
+    : trimmed.startsWith('@')
+      ? trimmed.slice(1).trim()
+      : trimmed;
+  if (!/^[A-Za-z0-9._-]+$/.test(handle)) {
+    throw new Error('Format channel tidak valid');
+  }
+
+  const res = await fetch(`/yt-channel/@${encodeURIComponent(handle)}`);
+  if (!res.ok) {
+    throw new Error('Channel tidak ditemukan');
+  }
+  const html = await res.text();
+  const idMatch = html.match(/(?:channel_id=|"externalId"\s*:\s*"|"browseId"\s*:\s*")(UC[A-Za-z0-9_-]{22})/);
+  if (!idMatch) {
+    throw new Error('ID channel tidak ditemukan');
+  }
+  const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
+  let name = `@${handle}`;
+  if (titleMatch) {
+    const doc = new DOMParser().parseFromString(titleMatch[1], 'text/html');
+    const decoded = (doc.body.textContent ?? '').replace(/\s*-\s*YouTube$/i, '').trim();
+    if (decoded && decoded.toLowerCase() !== 'youtube') {
+      name = decoded;
+    }
+  }
+  return { id: idMatch[1], name };
 }
 
 function readCachedYouTubeFeed(channelKey: string): CachedYouTubeFeed | null {

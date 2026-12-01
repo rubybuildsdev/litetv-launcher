@@ -10,29 +10,34 @@ export function BootSplash({ onDone }: BootSplashProps) {
 
   useEffect(() => {
     let finished = false;
+    let exitStarted = false;
+    let exitTimer: ReturnType<typeof setTimeout> | null = null;
     const finish = () => {
       if (finished) return;
       finished = true;
       onDone();
     };
 
-    const startExit = () => {
+    const startExit = (delay = 320) => {
+      if (exitStarted) return;
+      exitStarted = true;
       setExiting(true);
-      setTimeout(finish, 320);
+      exitTimer = setTimeout(finish, delay);
     };
 
-    const autoTimer = setTimeout(startExit, 1150);
+    const autoTimer = setTimeout(() => startExit(320), 1150);
 
     const onSkip = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
       clearTimeout(autoTimer);
-      startExit();
+      startExit(240);
     };
 
     window.addEventListener('keydown', onSkip, { capture: true });
     return () => {
       clearTimeout(autoTimer);
+      if (exitTimer) clearTimeout(exitTimer);
       window.removeEventListener('keydown', onSkip, { capture: true });
     };
   }, [onDone]);

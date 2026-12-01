@@ -1,5 +1,14 @@
-import { memo, useEffect, useState, type RefObject } from 'react';
-import { SYSTEM_ACTIONS, type SettingsSection, type WallpaperTarget, type YouTubeChannelPreset } from '../types';
+import { memo, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import {
+  SYSTEM_ACTIONS,
+  WEATHER_CITY_PRESETS,
+  type LowRamMode,
+  type SettingsSection,
+  type WallpaperTarget,
+  type WeatherCityPreset,
+  type WeatherLocationConfig,
+  type YouTubeChannelPreset,
+} from '../types';
 import type { VectorWallpaper } from '../wallpapers';
 
 const APPLY_OPTIONS: { id: WallpaperTarget; label: string }[] = [
@@ -16,9 +25,16 @@ interface SettingsDrawerProps {
   wpTargetIdx: number;
   theme: 'dark' | 'light';
   soundEnabled: boolean;
+  lowRamMode: LowRamMode;
+  nativeLowRam: boolean;
+  weatherLocation: WeatherLocationConfig;
+  weatherDetecting: boolean;
+  weatherExpanded: boolean;
   channelPresets: readonly YouTubeChannelPreset[];
   enabledChannelIds: string[];
   channelsExpanded: boolean;
+  channelActionCol: 0 | 1;
+  addingChannel: boolean;
   settingsSection: SettingsSection;
   settingsIdx: number;
   wpRefs: RefObject<(HTMLButtonElement | null)[]>;
@@ -30,7 +46,13 @@ interface SettingsDrawerProps {
   onCancelPendingWp: () => void;
   onToggleChannelsExpanded: () => void;
   onToggleChannel: (channelId: string) => void;
-  onSystemAction: (id: 'theme' | 'sound' | 'screensaver' | 'settings') => void;
+  onRemoveChannel: (channelId: string) => void;
+  onSetAddingChannel: (open: boolean) => void;
+  onAddChannel: (input: string) => Promise<void>;
+  onSelectWeatherAuto: () => void;
+  onSelectWeatherOff: () => void;
+  onSelectWeatherCity: (city: WeatherCityPreset) => void;
+  onSystemAction: (id: 'theme' | 'sound' | 'lowRam' | 'weather' | 'screensaver' | 'settings') => void;
   onClose: () => void;
 }
 
@@ -44,9 +66,16 @@ export const SettingsDrawer = memo(function SettingsDrawer({
   wpTargetIdx,
   theme,
   soundEnabled,
+  lowRamMode,
+  nativeLowRam,
+  weatherLocation,
+  weatherDetecting,
+  weatherExpanded,
   channelPresets,
   enabledChannelIds,
   channelsExpanded,
+  channelActionCol,
+  addingChannel,
   settingsSection,
   settingsIdx,
   wpRefs,
@@ -58,6 +87,12 @@ export const SettingsDrawer = memo(function SettingsDrawer({
   onCancelPendingWp,
   onToggleChannelsExpanded,
   onToggleChannel,
+  onRemoveChannel,
+  onSetAddingChannel,
+  onAddChannel,
+  onSelectWeatherAuto,
+  onSelectWeatherOff,
+  onSelectWeatherCity,
   onSystemAction,
   onClose,
 }: SettingsDrawerProps) {
@@ -65,6 +100,20 @@ export const SettingsDrawer = memo(function SettingsDrawer({
   const [thumbLimit, setThumbLimit] = useState<number>(() =>
     wallpaperThumbsWarmed ? wallpapers.length : 0
   );
+  const [channelInput, setChannelInput] = useState('');
+  const [channelLoading, setChannelLoading] = useState(false);
+  const [channelError, setChannelError] = useState<string | null>(null);
+  const channelInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (addingChannel) {
+      setChannelError(null);
+      const t = setTimeout(() => channelInputRef.current?.focus(), 30);
+      return () => clearTimeout(t);
+    }
+    setChannelInput('');
+    setChannelError(null);
+  }, [addingChannel]);
 
   useEffect(() => {
     if (wallpaperThumbsWarmed) {
@@ -82,7 +131,49 @@ export const SettingsDrawer = memo(function SettingsDrawer({
       clearTimeout(t2);
     };
   }, [wallpapers.length]);
+
+  const handleSubmitChannel = async (ev: FormEvent) => {
+    ev.preventDefault();
+    if (channelLoading) return;
+    const trimmed = channelInput.trim();
+    if (!trimmed) {
+      setChannelError('Masukkan @handle atau ID UC...');
+      return;
+    }
+    setChannelLoading(true);
+    setChannelError(null);
+    try {
+      await onAddChannel(trimmed);
+      setChannelInput('');
+    } catch (err) {
+      setChannelError(err instanceof Error ? err.message : 'Channel tidak ditemukan');
+    } finally {
+      setChannelLoading(false);
+    }
+  };
+
   const isChannelHeaderFocused = !pendingWp && settingsSection === 'channels' && settingsIdx === 0;
+  const isAddChannelFocused =
+    !pendingWp &&
+    channelsExpanded &&
+    settingsSection === 'channels' &&
+    settingsIdx === channelPresets.length + 1;
+  const weatherOptionsCount = weatherExpanded ? 2 + WEATHER_CITY_PRESETS.length : 0;
+
+  const lowRamBadge =
+    lowRamMode === 'on'
+      ? 'Aktif'
+      : lowRamMode === 'off'
+        ? 'Mati'
+        : nativeLowRam
+          ? 'Otomatis (Aktif)'
+          : 'Otomatis';
+
+  const weatherBadge = weatherDetecting
+    ? 'Mencari...'
+    : weatherLocation.mode === 'off'
+      ? 'Mati'
+      : weatherLocation.city || 'Otomatis';
 
   return (
     <div
@@ -257,47 +348,124 @@ export const SettingsDrawer = memo(function SettingsDrawer({
               style={{ borderColor: 'var(--tv-divider)', backgroundColor: 'var(--tv-surface-subtle)' }}
               className="mt-2 rounded-xl border p-2 flex flex-col gap-1.5"
             >
+              {channelPresets.length === 0 && (
+                <p className="px-2.5 py-2 text-[11px] text-[var(--tv-text-muted)]">
+                  Belum ada channel. Tambah dengan @handle atau ID channel YouTube di bawah.
+                </p>
+              )}
+
               {channelPresets.map((ch, idx) => {
-                const focused =
+                const rowFocused =
                   !pendingWp && settingsSection === 'channels' && settingsIdx === idx + 1;
+                const toggleFocused = rowFocused && (!ch.isCustom || channelActionCol === 0);
+                const removeFocused = rowFocused && Boolean(ch.isCustom) && channelActionCol === 1;
                 const enabled = enabledChannelIds.includes(ch.id);
 
                 return (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    ref={(el) => {
-                      channelRefs.current[idx] = el;
-                    }}
-                    onClick={() => onToggleChannel(ch.id)}
-                    className={`tv-nav-btn rounded-lg px-3.5 py-2 text-left scroll-my-3 flex items-center justify-between gap-3 ${
-                      focused ? 'tv-nav-focused' : 'hover:bg-white/5 text-[var(--tv-text)]'
-                    }`}
-                  >
-                    <div className="min-w-0 flex items-center gap-2">
-                      <span className="text-xs font-semibold truncate">{ch.name}</span>
-                      <span className="text-[10px] opacity-65 shrink-0">{ch.category}</span>
-                    </div>
-                    <span
-                      style={{
-                        backgroundColor: focused
-                          ? 'rgba(128,128,128,0.22)'
-                          : enabled
-                            ? 'var(--tv-badge-active-bg)'
-                            : 'var(--tv-badge-bg)',
-                        color: focused
-                          ? 'inherit'
-                          : enabled
-                            ? 'var(--tv-badge-active-text)'
-                            : 'var(--tv-text-muted)',
+                  <div key={ch.id} className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      ref={(el) => {
+                        channelRefs.current[idx] = el;
                       }}
-                      className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                      onClick={() => onToggleChannel(ch.id)}
+                      className={`tv-nav-btn flex-1 min-w-0 rounded-lg px-3.5 py-2 text-left scroll-my-3 flex items-center justify-between gap-3 ${
+                        toggleFocused ? 'tv-nav-focused' : 'hover:bg-white/5 text-[var(--tv-text)]'
+                      }`}
                     >
-                      {enabled ? 'Aktif' : 'Mati'}
-                    </span>
-                  </button>
+                      <div className="min-w-0 flex items-center gap-2">
+                        <span className="text-xs font-semibold truncate">{ch.name}</span>
+                        <span className="text-[10px] opacity-65 shrink-0">{ch.category}</span>
+                      </div>
+                      <span
+                        style={{
+                          backgroundColor: toggleFocused
+                            ? 'rgba(128,128,128,0.22)'
+                            : enabled
+                              ? 'var(--tv-badge-active-bg)'
+                              : 'var(--tv-badge-bg)',
+                          color: toggleFocused
+                            ? 'inherit'
+                            : enabled
+                              ? 'var(--tv-badge-active-text)'
+                              : 'var(--tv-text-muted)',
+                        }}
+                        className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                      >
+                        {enabled ? 'Aktif' : 'Mati'}
+                      </span>
+                    </button>
+
+                    {ch.isCustom && (
+                      <button
+                        type="button"
+                        aria-label={`Hapus ${ch.name}`}
+                        onClick={() => onRemoveChannel(ch.id)}
+                        className={`tv-nav-btn shrink-0 rounded-lg px-2.5 py-2 text-[11px] font-semibold ${
+                          removeFocused
+                            ? 'tv-nav-focused'
+                            : 'bg-red-500/15 text-red-300 hover:bg-red-500/25'
+                        }`}
+                      >
+                        Hapus
+                      </button>
+                    )}
+                  </div>
                 );
               })}
+
+              {addingChannel ? (
+                <form onSubmit={handleSubmitChannel} className="mt-1 flex flex-col gap-2 px-1 py-1">
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={channelInputRef}
+                      type="text"
+                      value={channelInput}
+                      onChange={(ev) => setChannelInput(ev.target.value)}
+                      placeholder="@nama_channel atau UC..."
+                      disabled={channelLoading}
+                      style={{
+                        borderColor: 'var(--tv-divider)',
+                        backgroundColor: 'var(--tv-canvas)',
+                        color: 'var(--tv-text)',
+                      }}
+                      className="flex-1 min-w-0 rounded-lg border px-3 py-1.5 text-xs focus:border-sky-400"
+                    />
+                    <button
+                      type="submit"
+                      disabled={channelLoading}
+                      className="tv-nav-btn tv-pill rounded-lg px-3 py-1.5 text-xs font-semibold shrink-0"
+                    >
+                      {channelLoading ? 'Mencari...' : 'Simpan'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSetAddingChannel(false)}
+                      className="tv-nav-btn tv-pill rounded-lg px-2.5 py-1.5 text-xs shrink-0"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                  {channelError && (
+                    <p className="text-[11px] text-red-400 px-1">{channelError}</p>
+                  )}
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  ref={(el) => {
+                    channelRefs.current[channelPresets.length] = el;
+                  }}
+                  onClick={() => onSetAddingChannel(true)}
+                  className={`tv-nav-btn rounded-lg px-3.5 py-2 text-left scroll-my-3 text-xs font-semibold ${
+                    isAddChannelFocused
+                      ? 'tv-nav-focused'
+                      : 'text-[var(--tv-text)] hover:bg-white/5'
+                  }`}
+                >
+                  + Tambah Channel (@handle / ID)
+                </button>
+              )}
             </div>
           )}
         </section>
@@ -305,8 +473,10 @@ export const SettingsDrawer = memo(function SettingsDrawer({
         <section className="shrink-0 pb-1">
           <h3 className="text-xs font-semibold text-[var(--tv-text-muted)] mb-2">Sistem TV</h3>
           <div className="flex flex-col gap-2.5">
-            {SYSTEM_ACTIONS.map((act, idx) => {
-              const focused = !pendingWp && settingsSection === 'system' && settingsIdx === idx;
+            {SYSTEM_ACTIONS.map((act, baseIdx) => {
+              const offset = baseIdx > 3 ? weatherOptionsCount : 0;
+              const flatIdx = baseIdx + offset;
+              const focused = !pendingWp && settingsSection === 'system' && settingsIdx === flatIdx;
               const badgeText =
                 act.id === 'theme'
                   ? theme === 'light'
@@ -316,32 +486,105 @@ export const SettingsDrawer = memo(function SettingsDrawer({
                     ? soundEnabled
                       ? 'Aktif'
                       : 'Mati'
-                    : null;
+                    : act.id === 'lowRam'
+                      ? lowRamBadge
+                      : act.id === 'weather'
+                        ? weatherBadge
+                        : null;
 
               return (
-                <button
-                  key={act.id}
-                  type="button"
-                  ref={(el) => {
-                    systemRefs.current[idx] = el;
-                  }}
-                  onClick={() => onSystemAction(act.id)}
-                  className={`tv-nav-btn rounded-xl px-4 py-3 text-left scroll-my-3 flex items-center justify-between gap-3 ${
-                    focused ? 'tv-nav-focused' : 'tv-pill'
-                  }`}
-                >
-                  <span className="text-xs font-semibold">{act.label}</span>
-                  {badgeText && (
-                    <span
+                <div key={act.id} className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    ref={(el) => {
+                      systemRefs.current[flatIdx] = el;
+                    }}
+                    aria-expanded={act.id === 'weather' ? weatherExpanded : undefined}
+                    onClick={() => onSystemAction(act.id)}
+                    className={`tv-nav-btn rounded-xl px-4 py-3 text-left scroll-my-3 flex items-center justify-between gap-3 ${
+                      focused ? 'tv-nav-focused' : 'tv-pill'
+                    }`}
+                  >
+                    <span className="text-xs font-semibold">{act.label}</span>
+                    {badgeText && (
+                      <span
+                        style={{
+                          backgroundColor: focused ? 'rgba(128,128,128,0.2)' : 'var(--tv-badge-bg)',
+                        }}
+                        className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                      >
+                        {badgeText}
+                      </span>
+                    )}
+                  </button>
+
+                  {act.id === 'weather' && weatherExpanded && (
+                    <div
                       style={{
-                        backgroundColor: focused ? 'rgba(128,128,128,0.2)' : 'var(--tv-badge-bg)',
+                        borderColor: 'var(--tv-divider)',
+                        backgroundColor: 'var(--tv-surface-subtle)',
                       }}
-                      className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                      className="rounded-xl border p-2 flex flex-col gap-1.5"
                     >
-                      {badgeText}
-                    </span>
+                      {[
+                        {
+                          key: '__auto__',
+                          label: 'Deteksi Otomatis (IP)',
+                          active: weatherLocation.mode === 'auto',
+                          onPick: onSelectWeatherAuto,
+                        },
+                        {
+                          key: '__off__',
+                          label: 'Nonaktifkan Cuaca',
+                          active: weatherLocation.mode === 'off',
+                          onPick: onSelectWeatherOff,
+                        },
+                        ...WEATHER_CITY_PRESETS.map((city) => ({
+                          key: city.city,
+                          label: city.city,
+                          active:
+                            weatherLocation.mode === 'manual' &&
+                            weatherLocation.city === city.city,
+                          onPick: () => onSelectWeatherCity(city),
+                        })),
+                      ].map((opt, optIdx) => {
+                        const subFlatIdx = 4 + optIdx;
+                        const subFocused =
+                          !pendingWp && settingsSection === 'system' && settingsIdx === subFlatIdx;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            ref={(el) => {
+                              systemRefs.current[subFlatIdx] = el;
+                            }}
+                            onClick={opt.onPick}
+                            className={`tv-nav-btn rounded-lg px-3.5 py-2 text-left scroll-my-3 flex items-center justify-between gap-3 ${
+                              subFocused
+                                ? 'tv-nav-focused'
+                                : 'hover:bg-white/5 text-[var(--tv-text)]'
+                            }`}
+                          >
+                            <span className="text-xs font-semibold">{opt.label}</span>
+                            {opt.active && (
+                              <span
+                                style={{
+                                  backgroundColor: subFocused
+                                    ? 'rgba(128,128,128,0.22)'
+                                    : 'var(--tv-badge-active-bg)',
+                                  color: subFocused ? 'inherit' : 'var(--tv-badge-active-text)',
+                                }}
+                                className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                              >
+                                Aktif
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>

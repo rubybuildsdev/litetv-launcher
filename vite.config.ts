@@ -12,6 +12,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/yt-rss/, '/feeds/videos.xml'),
       },
+      '/yt-channel': {
+        target: 'https://www.youtube.com',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/yt-channel/, ''),
+      },
     },
   },
 })

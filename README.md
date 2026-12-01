@@ -1,44 +1,110 @@
 # TV Keluarga (`tv-launcher`)
 
-Peluncur (launcher) **Android TV** yang ringan, bersih, dan ramah remote D-pad—dibangun dengan **React 19 + TypeScript + Vite + Tailwind CSS v4** dan dibungkus **Capacitor 8** (`com.ruby.tvlauncher`).
+Peluncur (**Android TV Launcher**) yang ringan, bersih, dan ramah remote D-Pad — dirancang khusus agar tetap responsif di **Android TV low-end (RAM 1–2 GB)** maupun TV spesifikasi tinggi. Dibangun dengan **React 19 + TypeScript + Vite + Tailwind CSS v4** dan **Capacitor 8**.
+
+> **Quick Start (English):** Download the latest `.apk` from **Releases** (or **Actions → `tv-keluarga-apk`**), sideload it to your Android TV via **Send Files to TV**, USB drive, or `adb install -r tv-keluarga.apk`, then press Home and set **TV Keluarga** as your default launcher. Weather location (IP auto-detect or city list), YouTube channels (`@handle` or `UC...` ID), and **Mode Ringan** (low-RAM mode) are all configurable inside **Setelan** without editing code.
+
+---
 
 ## Fitur Utama
 
-- **Beranda 2-Lapis yang Hidup**:
-  - **Layar Utama**: Jam & tanggal real-time dengan subtitle berotasi (cuaca **Garut** live dari `open-meteo.com`, aplikasi terakhir dibuka, hari/minggu ke-N, dan sapaan waktu), tekstur suasana wallpaper sesuai waktu (pagi/siang/sore/malam), parallax wallpaper halus, serta Dock `16:9` dengan glow reaktif dan badge dinamis (`ON AIR` Live TV & indikator terakhir dibuka).
-  - **Scroll Bawah**: Geser mulus ke baris **Terakhir Dibuka** (riwayat lokal) dan **YouTube Favorit** (video terbaru dari channel pilihan via RSS publik—tanpa login/API key, cache 30 menit, otomatis sembunyi saat offline).
-- **Semua Aplikasi**: Menampilkan seluruh aplikasi terpasang (`LEANBACK_LAUNCHER` & `LAUNCHER`) melalui `TvBridgePlugin` native dengan cache 2 lapis (in-memory + disk WebP `320×180` untuk banner & `144×144` untuk ikon) yang berjalan di background thread agar navigasi tetap mulus.
-- **Mode Jam (Screensaver)**: Aktif otomatis setelah 3 menit idle atau manual dari Setelan, memakai font bundled **Figtree** (`11rem`) dan efek kedalaman (*depth occlusion*) pada wallpaper bawaan.
-- **Suara Navigasi Native (`SoundPool`)**: Umpan balik suara klik/navigasi rendah-latensi via **Android `SoundPool`** (`res/raw/nav_click.wav`) dengan fallback Web Audio di browser, plus scroll adaptif saat menahan D-pad.
-- **Tampilan & Setelan**: Pemilih wallpaper Beranda & Mode Jam (dengan pemuatan thumbnail bertahap agar bebas lag), dropdown **Channel YouTube Beranda**, toggle **Tema Tampilan** (Gelap / Terang yang menyatu), toggle **Suara Navigasi**, pintasan **Mode Jam Sekarang**, dan akses **Setelan Android TV**—seluruh UI dirancang tanpa `backdrop-filter: blur` agar enteng 60fps di Android TV 11.
+- **Beranda Bersih & Ringan**: Jam & tanggal real-time (mengikuti zona waktu perangkat), cuaca otomatis sesuai lokasi Anda, parallax wallpaper halus, serta Dock `16:9` dengan indikator `ON AIR` Live TV dan aplikasi terakhir dibuka.
+- **Scroll Bawah (Lapisan 2)**: Menampilkan baris **Terakhir Dibuka** dan **YouTube Favorit** (via RSS publik YouTube tanpa login/API key, cache 30 menit, otomatis sembunyi saat kosong/offline).
+- **Semua Aplikasi**: Mendeteksi app `LEANBACK_LAUNCHER` dan `LAUNCHER` lewat `TvBridgePlugin` native dengan cache 2 lapis (memori + disk WebP `320×180` banner & `144×144` ikon) di background thread.
+- **Mode Ringan Otomatis (TV Low-End)**: Membaca kapasitas RAM asli Android (`ActivityManager`) untuk otomatis mematikan animasi berat, parallax wallpaper, sheen loop, smooth scroll, dan BootSplash pada perangkat RAM ≤ 2 GB (bisa juga diatur manual di Setelan).
+- **Mode Jam (Screensaver)**: Aktif otomatis setelah 3 menit idle atau manual dari Setelan, memakai font bundled **Figtree** dan efek *depth occlusion* pada wallpaper bawaan.
+- **Suara Navigasi Native (`SoundPool`)**: Respons audio rendah-latensi via Android `SoundPool` dengan fallback Web Audio di browser.
+- **Bebas Edit Kode untuk Pengguna TV**:
+  - **Lokasi Cuaca**: Deteksi otomatis via IP, pilih dari daftar kota, atau nonaktifkan di **Setelan → Sistem TV → Lokasi Cuaca**.
+  - **Channel YouTube**: Tambah/hapus langsung dari **Setelan → Channel YouTube Beranda** memakai `@handle`, URL channel, atau ID `UC...`.
+  - **Tema Gelap / Terang & Wallpaper**: Pengaturan terpisah untuk Beranda dan Mode Jam.
+
+---
+
+## Panduan Pasang Langsung di Android TV (Tanpa Coding)
+
+### 1. Unduh APK
+1. Buka tab **Releases** di repo GitHub ini dan unduh file `tv-keluarga.apk` *(atau ambil dari tab **Actions → build workflow terbaru → Artifacts `tv-keluarga-apk`**)*.
+
+### 2. Pasang ke Android TV
+Pilih salah satu cara paling mudah:
+- **Cara A — Lewat Flashdisk / Send Files to TV (tanpa PC)**:
+  1. Pasang aplikasi **Send Files to TV** dan **File Manager** (mis. Cx File Explorer / FX) di Android TV dari Play Store.
+  2. Kirim `tv-keluarga.apk` dari HP ke TV (atau salin lewat flashdisk USB).
+  3. Buka file APK dari File Manager di TV → izinkan **"Sumber tidak dikenal / Unknown sources"** → klik **Install**.
+- **Cara B — Lewat PC/Laptop menggunakan ADB**:
+  1. Di TV, buka **Setelan → Preferensi Perangkat → Tentang**, klik **Build** 7× untuk mengaktifkan *Opsi Developer*.
+  2. Aktifkan **USB Debugging** / **Network Debugging** di *Opsi Developer*, lalu catat IP TV (di info Wi-Fi).
+  3. Jalankan di PC:
+     ```bash
+     adb connect <IP_TV_ANDA>:5555
+     adb install -r tv-keluarga.apk
+     ```
+
+### 3. Jadikan Launcher Utama (Tombol Home)
+- **Pada Android TV standar / TV Box**: Tekan tombol **Home** di remote → pilih **TV Keluarga** → pilih **Selalu (Always)**.
+- **Jika Google TV / Android TV bawaan tetap kembali ke launcher lama**: Beberapa firmware TV mengunci launcher pabrik. Anda bisa menonaktifkannya lewat ADB (bisa dikembalikan kapan saja):
+  ```bash
+  # Cek paket launcher bawaan (biasanya salah satu di bawah):
+  # - com.google.android.tvlauncher (Android TV klasik)
+  # - com.google.android.apps.tv.launcherx (Google TV)
+  adb shell pm disable-user --user 0 com.google.android.tvlauncher
+  ```
+  *Untuk mengembalikan launcher bawaan suatu saat:*
+  ```bash
+  adb shell pm enable com.google.android.tvlauncher
+  ```
+
+### 4. Tips Pengaturan Awal di TV
+1. Buka **Setelan** (ikon gerigi kanan atas):
+   - **Wallpaper**: Pilih wallpaper Beranda dan Mode Jam.
+   - **Channel YouTube Beranda**: Klik **+ Tambah Channel** lalu ketik `@handle` (contoh: `@GadgetIn`) atau Channel ID `UC...`.
+   - **Mode Ringan (TV Low-End)**: Biarkan **Otomatis** (menyala sendiri di TV RAM ≤ 2 GB), atau ubah ke **Aktif** jika TV masih terasa berat.
+   - **Lokasi Cuaca**: Klik **Deteksi Otomatis (IP)** atau pilih kota terdekat dari daftar.
+2. Di layar utama, klik tombol **`+`** di ujung Dock (atau **tahan tombol OK 0,5 detik** di tab Aplikasi) untuk menyematkan aplikasi favorit ke Dock.
+
+---
 
 ## Kontrol Remote TV (D-Pad)
 
-- **`←` `↑` `↓` `→`**: Navigasi antar tab, kartu Dock, baris Terakhir Dibuka & YouTube Favorit, grid aplikasi, serta panel Setelan (tahan D-pad otomatis mengaktifkan scroll cepat).
-- **`OK` / `Enter`**: Membuka aplikasi atau video YouTube, memilih wallpaper, atau mengganti setelan.
-- **Tahan `OK` (`550ms`)**: Mengatur posisi/hapus aplikasi favorit di Dock (`Geser Kiri`, `Geser Kanan`, `Hapus`), atau menyematkan/melepas aplikasi di tab **Aplikasi**.
-- **`Back`**: Menutup dropdown/modal/Mode Jam atau kembali ke Beranda.
+- **`←` `↑` `↓` `→`**: Navigasi antar tab, Dock, baris Terakhir Dibuka & YouTube Favorit, grid aplikasi, dan Setelan.
+- **`OK` / `Enter`**: Membuka aplikasi atau video YouTube, memilih wallpaper, atau mengubah setelan.
+- **Tahan `OK` (`550ms`)**: Mengatur posisi/hapus item Dock (**Geser Kiri**, **Geser Kanan**, **Hapus**), atau pin/unpin di tab **Aplikasi**.
+- **`Back`**: Menutup input/dropdown/modal/Mode Jam atau kembali ke Beranda.
 
-## Pengembangan & Build
+---
+
+## Panduan Developer & Build Lokal
+
+**Prasyarat**: Node.js 20+, JDK 21, dan Android SDK (untuk build APK).
 
 ```bash
-# Jalankan preview web (termasuk proxy /yt-rss untuk RSS YouTube)
+# 1. Install dependensi
+npm install
+
+# 2. Preview web di browser (lengkap dengan proxy /yt-rss & /yt-channel)
 npm run dev
 
-# Cek lint (Oxlint)
+# 3. Cek lint (Oxlint) & build produksi
 npm run lint
-
-# Build web produksi ke dist/
 npm run build
 
-# Sinkronkan hasil build & aset native ke proyek Android
+# 4. Sinkronkan ke proyek Android
 npx cap sync android
 ```
 
-Setelah `npx cap sync android`, buka folder `android/` di **Android Studio** (atau jalankan Gradle wrapper `gradlew assembleRelease`) untuk membuat APK.
+Untuk membuat APK secara lokal:
+```bash
+cd android
+# Build debug APK (langsung bisa diinstall ke TV)
+./gradlew assembleDebug
 
-## Kustomisasi Cepat
+# Atau build release APK (butuh signing keystore)
+./gradlew assembleRelease
+```
 
-- **Tambah Wallpaper Sendiri**: Taruh file `.svg`, `.png`, `.jpg`, `.jpeg`, atau `.webp` ke folder `src/assets/wallpapers/`—otomatis muncul di Setelan dan dapat diterapkan untuk **Beranda saja**, **Mode Jam saja**, atau **Keduanya**.
-- **Atur Daftar Channel YouTube**: Edit daftar preset Channel ID (`UC...`) di `src/youtubeChannels.ts`, lalu aktifkan/matikan channel yang diinginkan langsung dari dropdown **Channel YouTube Beranda** di Setelan.
-- **Ganti Suara Navigasi**: Ganti file `android/app/src/main/res/raw/nav_click.wav` dan `src/assets/sfx/nav_click.wav` dengan sampel WAV mono pendek (~0,2 detik).
+### Kustomisasi Sumber Kode
+- **Wallpaper**: Taruh file `.svg`, `.png`, `.jpg`, `.jpeg`, atau `.webp` ke `src/assets/wallpapers/` — otomatis muncul di Setelan.
+- **Preset Channel Bawaan**: Isi array `YOUTUBE_CHANNEL_PRESETS` di `src/youtubeChannels.ts` (format `UC...`).
+- **Suara Navigasi**: Ganti `android/app/src/main/res/raw/nav_click.wav` dan `src/assets/sfx/nav_click.wav`.
+- **Rilis Otomatis via GitHub Actions**: Workflow [build-apk.yml](.github/workflows/build-apk.yml) otomatis mem-build APK saat push/tag `v*`. Untuk APK *release* tertandatangani, tambahkan repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, dan `ANDROID_KEY_PASSWORD` (jika kosong, workflow otomatis fallback ke `assembleDebug` yang tetap bisa langsung diinstall).
