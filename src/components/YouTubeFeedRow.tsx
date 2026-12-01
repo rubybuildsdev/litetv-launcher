@@ -5,6 +5,7 @@ interface YouTubeFeedRowProps {
   items: YouTubeFeedItem[];
   focusedIdx: number | null;
   launchingId: string | null;
+  isLowRamDevice?: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
   itemRefs: RefObject<(HTMLDivElement | null)[]>;
   onItemClick: (idx: number, item: YouTubeFeedItem) => void;
@@ -14,6 +15,7 @@ export const YouTubeFeedRow = memo(function YouTubeFeedRow({
   items,
   focusedIdx,
   launchingId,
+  isLowRamDevice = false,
   scrollRef,
   itemRefs,
   onItemClick,
@@ -71,9 +73,9 @@ export const YouTubeFeedRow = memo(function YouTubeFeedRow({
               </button>
 
               <span
-                className={`mt-2 text-xs font-medium leading-snug line-clamp-2 tv-text-shadow transition-colors duration-150 ${
-                  isFocused ? 'text-[var(--tv-text)]' : 'text-[var(--tv-text-muted)]'
-                }`}
+                className={`mt-2 text-xs font-medium leading-snug line-clamp-2 tv-text-shadow ${
+                  isLowRamDevice ? '' : 'transition-colors duration-150 '
+                }${isFocused ? 'text-[var(--tv-text)]' : 'text-[var(--tv-text-muted)]'}`}
               >
                 {item.title}
               </span>

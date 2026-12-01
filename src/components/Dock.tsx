@@ -13,6 +13,7 @@ interface DockProps {
   dockActionTarget: { packageName: string; name: string } | null;
   dockActionOptions: DockActionOption[];
   dockActionIdx: number;
+  isLowRamDevice?: boolean;
   dockScrollRef: RefObject<HTMLDivElement | null>;
   dockItemRefs: RefObject<(HTMLDivElement | null)[]>;
   onExecuteDockAction: (actionId: DockActionId) => void;
@@ -30,6 +31,7 @@ export const Dock = memo(function Dock({
   dockActionTarget,
   dockActionOptions,
   dockActionIdx,
+  isLowRamDevice = false,
   dockScrollRef,
   dockItemRefs,
   onExecuteDockAction,
@@ -71,16 +73,18 @@ export const Dock = memo(function Dock({
       )}
 
       <div className="tv-tray relative rounded-[22px] px-3 py-1.5">
-        <div
-          aria-hidden="true"
-          style={{
-            background:
-              focusedIdx !== null && dockItems[focusedIdx]
-                ? `linear-gradient(90deg, transparent 10%, ${pickFocusGlow(dockItems[focusedIdx].packageName)} 50%, transparent 90%)`
-                : 'transparent',
-          }}
-          className="pointer-events-none absolute inset-x-8 top-0 h-[2px] rounded-full opacity-80"
-        />
+        {!isLowRamDevice && (
+          <div
+            aria-hidden="true"
+            style={{
+              background:
+                focusedIdx !== null && dockItems[focusedIdx]
+                  ? `linear-gradient(90deg, transparent 10%, ${pickFocusGlow(dockItems[focusedIdx].packageName)} 50%, transparent 90%)`
+                  : 'transparent',
+            }}
+            className="pointer-events-none absolute inset-x-8 top-0 h-[2px] rounded-full opacity-80"
+          />
+        )}
         <div
           ref={dockScrollRef}
           className="flex items-center gap-4 overflow-x-auto no-scrollbar px-4 pt-3.5 pb-2.5"

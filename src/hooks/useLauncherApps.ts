@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pickTileBg } from '../appTheme';
 import { getInstalledApps, launchPackage, readCachedApps } from '../nativeBridge';
 import type { DockActionId, DockActionOption, DockEntry, InstalledApp } from '../types';
@@ -65,7 +65,8 @@ function saveAppStorage(key: string, value: string[]): void {
 
 export function useLauncherApps(
   showToast: (msg: string) => void,
-  runLaunchFeedback: (onFire: () => void, onClear: () => void) => void
+  runLaunchFeedback: (onFire: () => void, onClear: () => void) => void,
+  isLowRamDevice = false
 ) {
   const [installedApps, setInstalledApps] = useState<InstalledApp[]>(() => readCachedApps());
   const [favoritePkgs, setFavoritePkgs] = useState<string[] | null>(
@@ -80,6 +81,7 @@ export function useLauncherApps(
     name: string;
   } | null>(null);
   const [dockActionIdx, setDockActionIdx] = useState(0);
+  const hasSyncedOnStartRef = useRef(false);
 
   useEffect(() => {
     // 'visibilitychange' dan 'focus' sering terpicu nyaris bersamaan saat kembali
@@ -106,7 +108,15 @@ export function useLauncherApps(
         }
       });
     };
-    syncApps();
+
+    if (!hasSyncedOnStartRef.current) {
+      hasSyncedOnStartRef.current = true;
+      syncApps();
+    }
+
+    if (isLowRamDevice) {
+      return;
+    }
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') syncApps();
@@ -117,7 +127,7 @@ export function useLauncherApps(
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', syncApps);
     };
-  }, []);
+  }, [isLowRamDevice]);
 
   const allAppsList = useMemo(
     () => (installedApps.length > 0 ? installedApps : PREVIEW_FALLBACK_APPS),

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { YouTubeSearchResult } from '../components/SettingsDrawer';
 import { fetchYouTubeFeed, openExternalUrl, searchYouTubeChannels } from '../nativeBridge';
 import type { YouTubeChannelPreset, YouTubeFeedItem } from '../types';
-import { DEFAULT_ENABLED_YT_CHANNELS, YOUTUBE_CHANNEL_PRESETS } from '../youtubeChannels';
+import { YOUTUBE_CHANNEL_PRESETS, DEFAULT_ENABLED_YT_CHANNELS } from '../youtubeChannels';
+import { clearYouTubeFeedCache, getCachedYouTubeFeed } from '../youtubeService';
 
 const YT_CHANNELS_STORAGE_KEY = 'tv_yt_channels_v1';
 const YT_CUSTOM_CHANNELS_STORAGE_KEY = 'tv_yt_custom_channels_v1';
@@ -77,15 +78,18 @@ function readInitialEnabledChannelIds(): string[] {
 
 export function useYouTubeFeed(
   showToast: (msg: string) => void,
-  runLaunchFeedback: (onFire: () => void, onClear: () => void) => void
+  runLaunchFeedback: (onFire: () => void, onClear: () => void) => void,
+  isLowRamDevice = false
 ) {
-  const [ytItems, setYtItems] = useState<YouTubeFeedItem[]>([]);
   const [launchingYtId, setLaunchingYtId] = useState<string | null>(null);
   const [customChannels, setCustomChannels] = useState<YouTubeChannelPreset[]>(
     () => readCustomChannels()
   );
   const [enabledChannelIds, setEnabledChannelIds] = useState<string[]>(
     () => readInitialEnabledChannelIds()
+  );
+  const [ytItems, setYtItems] = useState<YouTubeFeedItem[]>(
+    () => getCachedYouTubeFeed(enabledChannelIds)
   );
   const [ytSearchResults, setYtSearchResults] = useState<YouTubeSearchResult[]>([]);
 
@@ -184,18 +188,27 @@ export function useYouTubeFeed(
 
   useEffect(() => {
     if (enabledChannelIds.length === 0) {
+      clearYouTubeFeedCache();
       return;
     }
     let cancelled = false;
+    const maxPerChannel = isLowRamDevice ? 2 : 4;
+    const refreshMs = isLowRamDevice ? 60 * 60 * 1000 : 30 * 60 * 1000;
     const applyYtItems = (next: YouTubeFeedItem[]) => {
       if (cancelled) return;
       setYtItems((prev) => (sameYtFeedSignature(prev, next) ? prev : next));
     };
     const syncFeed = () => {
-      void fetchYouTubeFeed(enabledChannelIds, applyYtItems).then(applyYtItems);
+      void fetchYouTubeFeed(enabledChannelIds, applyYtItems, { maxPerChannel }).then(applyYtItems);
     };
     syncFeed();
-    const interval = setInterval(syncFeed, 30 * 60 * 1000);
+    const interval = setInterval(syncFeed, refreshMs);
+    if (isLowRamDevice) {
+      return () => {
+        cancelled = true;
+        clearInterval(interval);
+      };
+    }
     const onVisibility = () => {
       if (document.visibilityState === 'visible') syncFeed();
     };
@@ -205,7 +218,7 @@ export function useYouTubeFeed(
       clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [enabledChannelIds]);
+  }, [enabledChannelIds, isLowRamDevice]);
 
   const visibleYtItems = enabledChannelIds.length === 0 ? EMPTY_YT_ITEMS : ytItems;
 

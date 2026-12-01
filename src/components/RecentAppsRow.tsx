@@ -6,6 +6,7 @@ interface RecentAppsRowProps {
   items: DockEntry[];
   focusedIdx: number | null;
   launchingPkg: string | null;
+  isLowRamDevice?: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
   itemRefs: RefObject<(HTMLDivElement | null)[]>;
   onItemClick: (idx: number, item: DockEntry) => void;
@@ -15,6 +16,7 @@ export const RecentAppsRow = memo(function RecentAppsRow({
   items,
   focusedIdx,
   launchingPkg,
+  isLowRamDevice = false,
   scrollRef,
   itemRefs,
   onItemClick,
@@ -61,6 +63,7 @@ export const RecentAppsRow = memo(function RecentAppsRow({
                   isBanner={item.isBanner}
                   name={item.name}
                   variant="dock"
+                  lazy={isLowRamDevice}
                 />
               </button>
 

@@ -71,18 +71,21 @@ export function AppTileVisual({
   isBanner,
   name,
   variant = 'dock',
+  lazy = false,
 }: {
   packageName: string;
   icon?: string;
   isBanner?: boolean;
   name: string;
   variant?: 'dock' | 'grid' | 'mini';
+  lazy?: boolean;
 }) {
   if (icon && isBanner) {
     return (
       <img
         src={icon}
         alt=""
+        loading={lazy ? 'lazy' : undefined}
         decoding="async"
         className="w-full h-full object-cover"
       />
@@ -96,6 +99,7 @@ export function AppTileVisual({
       <img
         src={icon}
         alt=""
+        loading={lazy ? 'lazy' : undefined}
         decoding="async"
         className={`${imgSize} object-contain shrink-0`}
       />

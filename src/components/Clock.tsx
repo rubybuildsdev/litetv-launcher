@@ -69,9 +69,11 @@ const SUBTITLE_ROTATE_MS = 60 * 1000;
 export const HomeClockBlock = memo(function HomeClockBlock({
   weather,
   lastOpenedAppName,
+  isLowRamDevice = false,
 }: {
   weather: WeatherInfo | null;
   lastOpenedAppName?: string | null;
+  isLowRamDevice?: boolean;
 }) {
   const { timeStr, dateStr, hour, dayOfYear, weekOfYear } = useMinuteClock();
   const [subtitleIdx, setSubtitleIdx] = useState(0);
@@ -85,13 +87,16 @@ export const HomeClockBlock = memo(function HomeClockBlock({
   }, [weather, lastOpenedAppName]);
 
   useEffect(() => {
+    if (isLowRamDevice) return;
     const timer = setInterval(() => {
       setSubtitleIdx((prev) => (prev + 1) % subtitleKinds.length);
     }, SUBTITLE_ROTATE_MS);
     return () => clearInterval(timer);
-  }, [subtitleKinds.length]);
+  }, [subtitleKinds.length, isLowRamDevice]);
 
-  const activeKind = subtitleKinds[subtitleIdx % subtitleKinds.length] ?? 'weather';
+  const activeKind = isLowRamDevice
+    ? (subtitleKinds[0] ?? 'calendar')
+    : (subtitleKinds[subtitleIdx % subtitleKinds.length] ?? 'weather');
 
   return (
     <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 flex flex-col justify-center">
@@ -118,7 +123,7 @@ export const HomeClockBlock = memo(function HomeClockBlock({
         </p>
 
         <div
-          key={activeKind}
+          key={isLowRamDevice ? 'static' : activeKind}
           className="tv-clock-tick mt-3 inline-flex items-center gap-2 rounded-full tv-pill px-3.5 py-1 text-xs"
         >
           {activeKind === 'weather' && weather && (
@@ -170,37 +175,44 @@ export const LockClockScreen = memo(function LockClockScreen({
   wallpaperId,
   wallpaperSrc,
   wallpaperName,
+  isLowRamDevice = false,
   onDismiss,
 }: {
   weather: WeatherInfo | null;
   wallpaperId?: string;
   wallpaperSrc?: string;
   wallpaperName?: string;
+  isLowRamDevice?: boolean;
   onDismiss: () => void;
 }) {
   const { timeStr, dateStr } = useMinuteClock();
   const lockTimeStr = timeStr.replace('.', ':');
-  const depthMask = wallpaperId ? LOCK_DEPTH_MASKS[wallpaperId] : undefined;
+  const depthMask = !isLowRamDevice && wallpaperId ? LOCK_DEPTH_MASKS[wallpaperId] : undefined;
 
   return (
     <div
       onClick={onDismiss}
-      className="tv-lock-enter font-lock-display relative h-screen w-screen overflow-hidden bg-[#070a12] flex flex-col items-center justify-between py-7 px-10 select-none"
+      className={`tv-lock-enter font-lock-display relative h-screen w-screen overflow-hidden bg-[#070a12] flex flex-col items-center justify-between py-7 px-10 select-none ${
+        isLowRamDevice ? 'tv-low-ram' : ''
+      }`}
     >
       {/* Lapisan 0: Wallpaper penuh + cahaya aurora halus */}
       {wallpaperSrc && (
         <img
           src={wallpaperSrc}
           alt={wallpaperName || 'Wallpaper Mode Jam'}
+          decoding="async"
           className="absolute inset-0 z-0 w-full h-full object-cover pointer-events-none"
         />
       )}
-      <div className="absolute inset-0 z-0 tv-aurora pointer-events-none" />
+      {!isLowRamDevice && <div className="absolute inset-0 z-0 tv-aurora pointer-events-none" />}
 
       {/* Lapisan 10: Jam besar di belakang objek depan (depth occlusion) */}
       <div className="pointer-events-none absolute inset-x-0 top-[21%] z-10 flex justify-center">
         <div
-          className="tv-clock-tick tabular-clock text-[11rem] leading-[0.88] font-extrabold tracking-[-0.02em] text-white drop-shadow-[0_10px_34px_rgba(0,0,0,0.45)]"
+          className={`tv-clock-tick tabular-clock text-[11rem] leading-[0.88] font-extrabold tracking-[-0.02em] text-white ${
+            isLowRamDevice ? '' : 'drop-shadow-[0_10px_34px_rgba(0,0,0,0.45)]'
+          }`}
         >
           {lockTimeStr}
         </div>
@@ -220,11 +232,23 @@ export const LockClockScreen = memo(function LockClockScreen({
         </svg>
       )}
 
-      <div className="absolute inset-0 z-20 tv-lock-vignette pointer-events-none opacity-65" />
+      {isLowRamDevice ? (
+        <div
+          aria-hidden="true"
+          style={{ backgroundColor: 'rgba(4, 6, 12, 0.55)' }}
+          className="absolute inset-0 z-20 pointer-events-none"
+        />
+      ) : (
+        <div className="absolute inset-0 z-20 tv-lock-vignette pointer-events-none opacity-65" />
+      )}
 
       {/* Lapisan 30: Tanggal di atas, pill cuaca & matahari terbit, dan petunjuk bawah */}
       <div className="text-center z-30 pt-1">
-        <p className="text-lg font-bold text-white/95 capitalize tracking-[0.01em] drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
+        <p
+          className={`text-lg font-bold text-white/95 capitalize tracking-[0.01em] ${
+            isLowRamDevice ? '' : 'drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]'
+          }`}
+        >
           {dateStr}
         </p>
       </div>
@@ -252,7 +276,11 @@ export const LockClockScreen = memo(function LockClockScreen({
         </div>
       )}
 
-      <p className="z-30 text-xs font-semibold text-white/75 drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]">
+      <p
+        className={`z-30 text-xs font-semibold text-white/75 ${
+          isLowRamDevice ? '' : 'drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)]'
+        }`}
+      >
         Tekan OK untuk membuka
       </p>
     </div>

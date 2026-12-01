@@ -3,6 +3,12 @@ import type { YouTubeFeedItem } from './types';
 
 const YT_FEED_CACHE_KEY = 'tv_yt_feed_cache_v1';
 const YT_FEED_TTL_MS = 30 * 60 * 1000; // 30 menit
+const MAX_CACHED_YT_ITEMS = 16;
+const MAX_YT_CACHE_BYTES = 128 * 1024;
+
+export interface FetchYouTubeFeedOptions {
+  maxPerChannel?: number;
+}
 
 interface CachedYouTubeFeed {
   key: string;
@@ -102,7 +108,23 @@ function readCachedYouTubeFeed(channelKey: string): CachedYouTubeFeed | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedYouTubeFeed;
     if (parsed?.key === channelKey && Array.isArray(parsed.items)) {
-      return parsed;
+      const items = parsed.items
+        .filter(
+          (item): item is YouTubeFeedItem =>
+            Boolean(
+              item &&
+                typeof item.id === 'string' &&
+                typeof item.videoId === 'string' &&
+                typeof item.title === 'string' &&
+                typeof item.url === 'string'
+            )
+        )
+        .slice(0, MAX_CACHED_YT_ITEMS);
+      return {
+        key: parsed.key,
+        ts: typeof parsed.ts === 'number' ? parsed.ts : 0,
+        items,
+      };
     }
     return null;
   } catch {
@@ -112,10 +134,31 @@ function readCachedYouTubeFeed(channelKey: string): CachedYouTubeFeed | null {
 
 function writeCachedYouTubeFeed(key: string, items: YouTubeFeedItem[]): void {
   try {
-    const payload: CachedYouTubeFeed = { key, ts: Date.now(), items };
-    localStorage.setItem(YT_FEED_CACHE_KEY, JSON.stringify(payload));
+    const payload: CachedYouTubeFeed = {
+      key,
+      ts: Date.now(),
+      items: items.slice(0, MAX_CACHED_YT_ITEMS),
+    };
+    const serialized = JSON.stringify(payload);
+    if (serialized.length <= MAX_YT_CACHE_BYTES) {
+      localStorage.setItem(YT_FEED_CACHE_KEY, serialized);
+    }
   } catch {
     // Abaikan jika kuota localStorage penuh
+  }
+}
+
+export function getCachedYouTubeFeed(channelIds: string[]): YouTubeFeedItem[] {
+  if (channelIds.length === 0) return [];
+  const channelKey = [...channelIds].sort().join(',');
+  return readCachedYouTubeFeed(channelKey)?.items ?? [];
+}
+
+export function clearYouTubeFeedCache(): void {
+  try {
+    localStorage.removeItem(YT_FEED_CACHE_KEY);
+  } catch {
+    // Abaikan jika localStorage gagal diakses
   }
 }
 
@@ -181,9 +224,11 @@ export function buildYouTubeSignature(items: YouTubeFeedItem[]): string {
 
 export async function fetchYouTubeFeed(
   channelIds: string[],
-  onBackgroundUpdate?: (items: YouTubeFeedItem[]) => void
+  onBackgroundUpdate?: (items: YouTubeFeedItem[]) => void,
+  options?: FetchYouTubeFeedOptions
 ): Promise<YouTubeFeedItem[]> {
   if (channelIds.length === 0) return [];
+  const maxPerChannel = options?.maxPerChannel ?? 4;
   const channelKey = [...channelIds].sort().join(',');
   const cached = readCachedYouTubeFeed(channelKey);
   const isFresh = cached !== null && Date.now() - cached.ts < YT_FEED_TTL_MS;
@@ -191,8 +236,8 @@ export async function fetchYouTubeFeed(
   const fetchLatest = async (): Promise<YouTubeFeedItem[]> => {
     try {
       const fresh = isNative
-        ? (await TvBridge.fetchYouTubeFeed({ channelIds, maxPerChannel: 4 })).items ?? []
-        : await fetchYouTubeFeedViaProxy(channelIds, 4);
+        ? (await TvBridge.fetchYouTubeFeed({ channelIds, maxPerChannel })).items ?? []
+        : await fetchYouTubeFeedViaProxy(channelIds, maxPerChannel);
 
       if (fresh.length > 0) {
         writeCachedYouTubeFeed(channelKey, fresh);

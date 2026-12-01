@@ -21,8 +21,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 @CapacitorPlugin(name = "TvBridge")
 public class TvBridgePlugin extends Plugin {
@@ -35,16 +37,30 @@ public class TvBridgePlugin extends Plugin {
     // menekan OK di remote — ikut tertahan di belakang antrean yang sama.
     // bgExecutor memindahkan kerja berat itu ke thread sendiri agar thread
     // plugin Capacitor tetap bebas untuk permintaan lain.
-    private final ExecutorService bgExecutor = Executors.newFixedThreadPool(3);
-    private final ExecutorService feedExecutor = Executors.newFixedThreadPool(4);
+    private final ExecutorService bgExecutor = newIdleTimeoutPool(3);
+    private final ExecutorService feedExecutor = newIdleTimeoutPool(4);
     private final AppIconCache appIconCache = new AppIconCache();
     private final YouTubeScraper youtubeScraper = new YouTubeScraper();
+    private final Object soundLock = new Object();
     private SoundPool soundPool;
     private int navClickSoundId = 0;
+    private boolean soundInitAttempted = false;
 
-    @Override
-    public void load() {
-        super.load();
+    private static ExecutorService newIdleTimeoutPool(int maxThreads) {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                maxThreads,
+                maxThreads,
+                30L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>()
+        );
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
+
+    private void initSoundPoolLocked() {
+        Context ctx = getContext();
+        if (ctx == null) return;
         try {
             AudioAttributes attrs = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
@@ -54,8 +70,11 @@ public class TvBridgePlugin extends Plugin {
                     .setMaxStreams(4)
                     .setAudioAttributes(attrs)
                     .build();
-            navClickSoundId = soundPool.load(getContext(), R.raw.nav_click, 1);
+            navClickSoundId = soundPool.load(ctx, R.raw.nav_click, 1);
         } catch (Exception ignored) {
+            if (soundPool != null) {
+                soundPool.release();
+            }
             soundPool = null;
             navClickSoundId = 0;
         }
@@ -63,21 +82,27 @@ public class TvBridgePlugin extends Plugin {
 
     @PluginMethod
     public void playNavSfx(PluginCall call) {
-        if (soundPool != null && navClickSoundId != 0) {
-            String kind = call.getString("kind", "move");
-            float rate = 1.0f;
-            float vol = 0.55f;
-            if ("select".equals(kind)) {
-                rate = 1.16f;
-                vol = 0.68f;
-            } else if ("back".equals(kind)) {
-                rate = 0.84f;
-                vol = 0.52f;
-            } else if ("chime".equals(kind)) {
-                rate = 1.28f;
-                vol = 0.65f;
+        String kind = call.getString("kind", "move");
+        float rate = 1.0f;
+        float vol = 0.55f;
+        if ("select".equals(kind)) {
+            rate = 1.16f;
+            vol = 0.68f;
+        } else if ("back".equals(kind)) {
+            rate = 0.84f;
+            vol = 0.52f;
+        } else if ("chime".equals(kind)) {
+            rate = 1.28f;
+            vol = 0.65f;
+        }
+        synchronized (soundLock) {
+            if (!soundInitAttempted) {
+                soundInitAttempted = true;
+                initSoundPoolLocked();
             }
-            soundPool.play(navClickSoundId, vol, vol, 1, 0, rate);
+            if (soundPool != null && navClickSoundId != 0) {
+                soundPool.play(navClickSoundId, vol, vol, 1, 0, rate);
+            }
         }
         call.resolve();
     }
@@ -328,9 +353,13 @@ public class TvBridgePlugin extends Plugin {
     protected void handleOnDestroy() {
         bgExecutor.shutdownNow();
         feedExecutor.shutdownNow();
-        if (soundPool != null) {
-            soundPool.release();
-            soundPool = null;
+        synchronized (soundLock) {
+            soundInitAttempted = true;
+            if (soundPool != null) {
+                soundPool.release();
+                soundPool = null;
+                navClickSoundId = 0;
+            }
         }
         super.handleOnDestroy();
     }

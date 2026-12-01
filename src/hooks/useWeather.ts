@@ -46,7 +46,7 @@ function readInitialWeatherLocation(): WeatherLocationConfig {
   return DEFAULT_WEATHER_LOCATION;
 }
 
-function readCachedWeather(city: string): WeatherInfo | null {
+function readCachedWeatherEntry(city: string): { info: WeatherInfo; ts: number } | null {
   if (!city) return null;
   try {
     const raw = localStorage.getItem(WEATHER_CACHE_KEY);
@@ -58,11 +58,14 @@ function readCachedWeather(city: string): WeatherInfo | null {
         parsed?.city === city
       ) {
         return {
-          temp: parsed.temp,
-          label: parsed.label,
-          sunrise: typeof parsed.sunrise === 'string' ? parsed.sunrise : '06:00',
-          code: typeof parsed.code === 'number' ? parsed.code : 0,
-          city,
+          info: {
+            temp: parsed.temp,
+            label: parsed.label,
+            sunrise: typeof parsed.sunrise === 'string' ? parsed.sunrise : '06:00',
+            code: typeof parsed.code === 'number' ? parsed.code : 0,
+            city,
+          },
+          ts: typeof parsed.ts === 'number' ? parsed.ts : 0,
         };
       }
     }
@@ -97,14 +100,14 @@ function weatherCodeToLabel(code: number): string {
   return 'Badai Petir';
 }
 
-export function useWeather(showToast: (msg: string) => void) {
+export function useWeather(showToast: (msg: string) => void, isLowRamDevice = false) {
   const [weatherLocation, setWeatherLocation] = useState<WeatherLocationConfig>(
     () => readInitialWeatherLocation()
   );
   const [weatherDetecting, setWeatherDetecting] = useState(false);
   const [weather, setWeather] = useState<WeatherInfo | null>(() => {
     const loc = readInitialWeatherLocation();
-    return loc.mode === 'off' ? null : readCachedWeather(loc.city);
+    return loc.mode === 'off' ? null : (readCachedWeatherEntry(loc.city)?.info ?? null);
   });
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(() => resolveTimeOfDay(new Date().getHours()));
 
@@ -193,7 +196,10 @@ export function useWeather(showToast: (msg: string) => void) {
         lastSuccessTs = Date.now();
         setWeather(nextWeather);
         try {
-          localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(nextWeather));
+          localStorage.setItem(
+            WEATHER_CACHE_KEY,
+            JSON.stringify({ ...nextWeather, ts: Date.now() })
+          );
         } catch {
           // Abaikan jika localStorage penuh
         }
@@ -202,8 +208,24 @@ export function useWeather(showToast: (msg: string) => void) {
       }
     };
 
-    void fetchWeather(true);
-    const interval = setInterval(() => void fetchWeather(true), 30 * 60 * 1000);
+    const cachedEntry = weatherLocation.city ? readCachedWeatherEntry(weatherLocation.city) : null;
+    const skipInitialFetch =
+      isLowRamDevice &&
+      cachedEntry !== null &&
+      cachedEntry.ts > 0 &&
+      Date.now() - cachedEntry.ts < 30 * 60 * 1000;
+
+    if (!skipInitialFetch) {
+      void fetchWeather(true);
+    }
+    const refreshMs = isLowRamDevice ? 60 * 60 * 1000 : 30 * 60 * 1000;
+    const interval = setInterval(() => void fetchWeather(true), refreshMs);
+    if (isLowRamDevice) {
+      return () => {
+        cancelled = true;
+        clearInterval(interval);
+      };
+    }
     const onOnline = () => void fetchWeather(true);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void fetchWeather(false);
@@ -216,13 +238,15 @@ export function useWeather(showToast: (msg: string) => void) {
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [weatherLocation, persistWeatherLocation]);
+  }, [weatherLocation, persistWeatherLocation, isLowRamDevice]);
 
   useEffect(() => {
+    if (isLowRamDevice) return;
     const syncTimeOfDay = () => setTimeOfDay(resolveTimeOfDay(new Date().getHours()));
+    syncTimeOfDay();
     const interval = setInterval(syncTimeOfDay, 15 * 60 * 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [isLowRamDevice]);
 
   const visibleWeather = weatherLocation.mode === 'off' ? null : weather;
 
