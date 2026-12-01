@@ -75,82 +75,40 @@ function resolveTimeOfDay(hour: number): TimeOfDay {
   if (hour >= 16 && hour < 19) return 'sore';
   return 'malam';
 }
-const AUTO_GEO_CACHE_KEY = 'tv_auto_geo_v1';
+const GARUT_LOCATION = {
+  city: 'Garut',
+  lat: -7.2278,
+  lon: 107.9087,
+  timezone: 'Asia/Jakarta',
+} as const;
 
-interface GeoLocation {
-  city: string;
-  lat: number;
-  lon: number;
-  ts?: number;
-}
+const WEATHER_CACHE_KEY = 'tv_weather_garut_v1';
 
-function getFallbackGeo(): GeoLocation {
+function readCachedWeather(): WeatherInfo {
   try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    const city = tz.includes('/') ? tz.split('/').pop()?.replace(/_/g, ' ') || 'Lokasi' : 'Lokasi';
-    return { city, lat: -6.2088, lon: 106.8456 };
-  } catch {
-    return { city: 'Lokasi', lat: -6.2088, lon: 106.8456 };
-  }
-}
-
-function readCachedGeo(): GeoLocation | null {
-  try {
-    const raw = localStorage.getItem(AUTO_GEO_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (typeof parsed?.lat === 'number' && typeof parsed?.lon === 'number' && parsed?.city) {
-      return parsed as GeoLocation;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-async function resolveDeviceGeo(): Promise<GeoLocation> {
-  const cached = readCachedGeo();
-  if (cached?.ts && Date.now() - cached.ts < 6 * 60 * 60 * 1000) {
-    return cached;
-  }
-
-  try {
-    const res = await fetch('https://ipwho.is/');
-    const data = await res.json();
-    if (data?.success && typeof data.latitude === 'number' && typeof data.longitude === 'number') {
-      const geo: GeoLocation = {
-        city: data.city || data.region || getFallbackGeo().city,
-        lat: data.latitude,
-        lon: data.longitude,
-        ts: Date.now(),
-      };
-      localStorage.setItem(AUTO_GEO_CACHE_KEY, JSON.stringify(geo));
-      return geo;
+    const raw = localStorage.getItem(WEATHER_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed?.temp === 'number' && typeof parsed?.label === 'string') {
+        return {
+          temp: parsed.temp,
+          label: parsed.label,
+          sunrise: typeof parsed.sunrise === 'string' ? parsed.sunrise : '05:35',
+          code: typeof parsed.code === 'number' ? parsed.code : 0,
+          city: GARUT_LOCATION.city,
+        };
+      }
     }
   } catch {
-    // Lanjut ke fallback kedua
+    // Abaikan jika cache rusak
   }
-
-  try {
-    const res = await fetch('https://get.geojs.io/v1/ip/geo.json');
-    const data = await res.json();
-    const lat = Number(data?.latitude);
-    const lon = Number(data?.longitude);
-    if (Number.isFinite(lat) && Number.isFinite(lon)) {
-      const geo: GeoLocation = {
-        city: data.city || data.region || getFallbackGeo().city,
-        lat,
-        lon,
-        ts: Date.now(),
-      };
-      localStorage.setItem(AUTO_GEO_CACHE_KEY, JSON.stringify(geo));
-      return geo;
-    }
-  } catch {
-    // Abaikan jika offline
-  }
-
-  return cached ?? getFallbackGeo();
+  return {
+    temp: 24,
+    label: 'Cerah',
+    sunrise: '05:35',
+    code: 0,
+    city: GARUT_LOCATION.city,
+  };
 }
 
 function weatherCodeToLabel(code: number): string {
@@ -210,13 +168,7 @@ function detectLowRamDevice(): boolean {
 }
 
 export default function App() {
-  const [weather, setWeather] = useState<WeatherInfo>(() => ({
-    temp: 24,
-    label: 'Cerah',
-    sunrise: '05:35',
-    code: 0,
-    city: (readCachedGeo() ?? getFallbackGeo()).city,
-  }));
+  const [weather, setWeather] = useState<WeatherInfo>(() => readCachedWeather());
 
   const [installedApps, setInstalledApps] = useState<InstalledApp[]>(() => readCachedApps());
   const [favoritePkgs, setFavoritePkgs] = useState<string[] | null>(() => {
@@ -673,25 +625,57 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const fetchWeather = async () => {
+    let lastSuccessTs = 0;
+
+    const fetchWeather = async (force = false) => {
+      if (!force && lastSuccessTs > 0 && Date.now() - lastSuccessTs < 5 * 60 * 1000) {
+        return;
+      }
       try {
-        const geo = await resolveDeviceGeo();
-        const res = await fetch(
-          `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&current=temperature_2m,weather_code&daily=sunrise&timezone=auto&forecast_days=1`
-        );
+        const url =
+          `https://api.open-meteo.com/v1/forecast?latitude=${GARUT_LOCATION.lat}&longitude=${GARUT_LOCATION.lon}` +
+          `&current=temperature_2m,weather_code&daily=sunrise&timezone=${encodeURIComponent(GARUT_LOCATION.timezone)}&forecast_days=1`;
+        const res = await fetch(url);
+        if (!res.ok) return;
         const data = await res.json();
-        const temp = Math.round(data?.current?.temperature_2m ?? 24);
-        const code = Number(data?.current?.weather_code ?? 0);
+        if (typeof data?.current?.temperature_2m !== 'number') return;
+
+        const temp = Math.round(data.current.temperature_2m);
+        const code = Number(data.current.weather_code ?? 0);
         const sunriseRaw: string = data?.daily?.sunrise?.[0] ?? '';
         const sunrise = sunriseRaw.includes('T') ? sunriseRaw.split('T')[1].slice(0, 5) : '05:35';
-        setWeather({ temp, label: weatherCodeToLabel(code), sunrise, code, city: geo.city });
+        const nextWeather: WeatherInfo = {
+          temp,
+          label: weatherCodeToLabel(code),
+          sunrise,
+          code,
+          city: GARUT_LOCATION.city,
+        };
+        lastSuccessTs = Date.now();
+        setWeather(nextWeather);
+        try {
+          localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify(nextWeather));
+        } catch {
+          // Abaikan jika localStorage penuh
+        }
       } catch {
         // Fallback diam saat offline
       }
     };
-    void fetchWeather();
-    const interval = setInterval(fetchWeather, 30 * 60 * 1000);
-    return () => clearInterval(interval);
+
+    void fetchWeather(true);
+    const interval = setInterval(() => void fetchWeather(true), 30 * 60 * 1000);
+    const onOnline = () => void fetchWeather(true);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void fetchWeather(false);
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   useEffect(() => {
