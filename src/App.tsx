@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { pickFocusGlow, pickTileBg } from './appTheme';
 import { AppGrid } from './components/AppGrid';
+import { BootSplash } from './components/BootSplash';
+import { pickFocusGlow, pickTileBg } from './components/AppIcons';
 import { HomeClockBlock, LockClockScreen } from './components/Clock';
 import { Dock } from './components/Dock';
 import { FavoritePickerModal } from './components/FavoritePickerModal';
@@ -67,22 +68,6 @@ const PICKER_COLS = 4;
 const APP_GRID_COLS = 5;
 const LONG_PRESS_MS = 550;
 const LAUNCH_FEEDBACK_MS = 120;
-const EMPTY_YT_ITEMS: YouTubeFeedItem[] = [];
-
-function sameYtFeedSignature(a: YouTubeFeedItem[], b: YouTubeFeedItem[]): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (
-      a[i].id !== b[i].id ||
-      a[i].published !== b[i].published ||
-      a[i].title !== b[i].title
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 type TimeOfDay = 'pagi' | 'siang' | 'sore' | 'malam';
 
@@ -213,9 +198,19 @@ export default function App() {
       const raw = localStorage.getItem(YT_CHANNELS_STORAGE_KEY);
       if (!raw) return DEFAULT_ENABLED_YT_CHANNELS;
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed)
-        ? parsed.filter((id): id is string => typeof id === 'string')
-        : DEFAULT_ENABLED_YT_CHANNELS;
+      if (!Array.isArray(parsed)) return DEFAULT_ENABLED_YT_CHANNELS;
+      const validIds = new Set(YOUTUBE_CHANNEL_PRESETS.map((c) => c.id));
+      const filtered = parsed.filter(
+        (id): id is string => typeof id === 'string' && validIds.has(id)
+      );
+      if (filtered.length !== parsed.length) {
+        try {
+          localStorage.setItem(YT_CHANNELS_STORAGE_KEY, JSON.stringify(filtered));
+        } catch {
+          // Abaikan jika localStorage penuh
+        }
+      }
+      return filtered;
     } catch {
       return DEFAULT_ENABLED_YT_CHANNELS;
     }
@@ -231,6 +226,7 @@ export default function App() {
       return [];
     }
   });
+  const [showBootSplash, setShowBootSplash] = useState(true);
   const [isIdle, setIsIdle] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [longPressTarget, setLongPressTarget] = useState<{
@@ -287,15 +283,6 @@ export default function App() {
       return next;
     });
   }, []);
-
-  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressTriggeredRef = useRef(false);
-  const okPressStartedInContentRef = useRef(false);
-  const isRapidNavRef = useRef(false);
-  const lastNavKeyTimeRef = useRef(0);
-  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const launchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const launchClearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selectTab = useCallback((tab: TabId) => {
     if (tab === 'aplikasi') {
@@ -386,6 +373,15 @@ export default function App() {
   const channelHeaderRef = useRef<HTMLButtonElement | null>(null);
   const channelRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const systemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const okPressStartedInContentRef = useRef(false);
+  const isRapidNavRef = useRef(false);
+  const lastNavKeyTimeRef = useRef(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const launchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const launchClearRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -526,13 +522,12 @@ export default function App() {
       .filter((item): item is DockEntry => item !== null);
   }, [recentPkgs, allAppsList]);
 
-  const visibleYtItems = enabledChannelIds.length === 0 ? EMPTY_YT_ITEMS : ytItems;
   const safeDockIdx = Math.min(dockIdx, Math.max(dockItems.length - 1, 0));
   const safeRecentIdx = Math.min(recentIdx, Math.max(recentItems.length - 1, 0));
-  const safeYtIdx = Math.min(ytIdx, Math.max(visibleYtItems.length - 1, 0));
+  const safeYtIdx = Math.min(ytIdx, Math.max(ytItems.length - 1, 0));
   const safeAppGridIdx = Math.min(appGridIdx, Math.max(allAppsList.length - 1, 0));
   const activeHomeRow: 'dock' | 'recent' | 'youtube' =
-    homeRow === 'youtube' && visibleYtItems.length > 0
+    homeRow === 'youtube' && ytItems.length > 0
       ? 'youtube'
       : homeRow === 'recent' && recentItems.length > 0
         ? 'recent'
@@ -623,7 +618,7 @@ export default function App() {
         container.scrollTo({ left: Math.max(left, 0), behavior: isRapidNavRef.current ? 'auto' : 'smooth' });
       }
     }
-  }, [activeTab, zone, activeHomeRow, safeYtIdx, showSettings, showFavPicker, dockActionTarget, visibleYtItems.length]);
+  }, [activeTab, zone, activeHomeRow, safeYtIdx, showSettings, showFavPicker, dockActionTarget, ytItems.length]);
 
   useEffect(() => {
     if (activeTab !== 'beranda') return;
@@ -638,15 +633,16 @@ export default function App() {
 
   useEffect(() => {
     if (enabledChannelIds.length === 0) {
+      setYtItems([]);
       return;
     }
     let cancelled = false;
-    const applyFeed = (next: YouTubeFeedItem[]) => {
-      if (cancelled) return;
-      setYtItems((prev) => (sameYtFeedSignature(prev, next) ? prev : next));
-    };
     const syncFeed = () => {
-      void fetchYouTubeFeed(enabledChannelIds, applyFeed).then(applyFeed);
+      void fetchYouTubeFeed(enabledChannelIds, (updated) => {
+        if (!cancelled) setYtItems(updated);
+      }).then((initial) => {
+        if (!cancelled) setYtItems(initial);
+      });
     };
     syncFeed();
     const interval = setInterval(syncFeed, 30 * 60 * 1000);
@@ -762,20 +758,15 @@ export default function App() {
       if (pending || now - lastSyncAt < MIN_SYNC_GAP_MS) return;
       pending = true;
       lastSyncAt = now;
-      void getInstalledApps(
-        (updated) => {
-          setInstalledApps(updated);
-        },
-        () => {
-          pending = false;
-        }
-      )
+      void getInstalledApps((updated) => {
+        setInstalledApps(updated);
+      })
         .then((initial) => {
-          setInstalledApps((prev) =>
-            prev.length === 0 && initial.length > 0 ? initial : prev
-          );
+          if (initial.length > 0) {
+            setInstalledApps(initial);
+          }
         })
-        .catch(() => {
+        .finally(() => {
           pending = false;
         });
     };
@@ -892,9 +883,8 @@ export default function App() {
     safeAppGridIdx,
     dockItems,
     recentItems,
-    ytItems: visibleYtItems,
+    ytItems,
     allAppsList,
-    selectTab,
     launchAndTrack,
     toggleChannel,
     launchYouTubeVideo,
@@ -931,9 +921,8 @@ export default function App() {
       safeAppGridIdx,
       dockItems,
       recentItems,
-      ytItems: visibleYtItems,
+      ytItems,
       allAppsList,
-      selectTab,
       launchAndTrack,
       toggleChannel,
       launchYouTubeVideo,
@@ -982,7 +971,6 @@ export default function App() {
         recentItems: curRecentItems,
         ytItems: curYtItems,
         allAppsList: curAllAppsList,
-        selectTab: curSelectTab,
         launchAndTrack: curLaunchAndTrack,
         toggleChannel: curToggleChannel,
         launchYouTubeVideo: curLaunchYouTubeVideo,
@@ -1209,15 +1197,15 @@ export default function App() {
           playSfx('move');
           const next = Math.min(curTopIdx + 1, TOP_NAV.length - 1);
           setTopIdx(next);
-          if (TOP_NAV[next].id === 'beranda') curSelectTab('beranda');
-          if (TOP_NAV[next].id === 'aplikasi') curSelectTab('aplikasi');
+          if (TOP_NAV[next].id === 'beranda') selectTab('beranda');
+          if (TOP_NAV[next].id === 'aplikasi') selectTab('aplikasi');
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
           playSfx('move');
           const prev = Math.max(curTopIdx - 1, 0);
           setTopIdx(prev);
-          if (TOP_NAV[prev].id === 'beranda') curSelectTab('beranda');
-          if (TOP_NAV[prev].id === 'aplikasi') curSelectTab('aplikasi');
+          if (TOP_NAV[prev].id === 'beranda') selectTab('beranda');
+          if (TOP_NAV[prev].id === 'aplikasi') selectTab('aplikasi');
         } else if (key === 'ArrowDown') {
           e.preventDefault();
           playSfx('move');
@@ -1227,10 +1215,10 @@ export default function App() {
           playSfx('select');
           const nav = TOP_NAV[curTopIdx];
           if (nav.id === 'beranda') {
-            curSelectTab('beranda');
+            selectTab('beranda');
             setZone('content');
           } else if (nav.id === 'aplikasi') {
-            curSelectTab('aplikasi');
+            selectTab('aplikasi');
             setZone('content');
           } else if (nav.id === 'settings') {
             setPendingWpId(null);
@@ -1273,7 +1261,6 @@ export default function App() {
         } else if (isRecentRow && curYtItems.length > 0) {
           e.preventDefault();
           setYtIdx((prev) => Math.min(prev, curYtItems.length - 1));
-          playSfx('move');
           setHomeRow('youtube');
           return;
         }
@@ -1395,7 +1382,7 @@ export default function App() {
         setHomeRow('dock');
       } else if (!isBeranda && isBack) {
         e.preventDefault();
-        curSelectTab('beranda');
+        selectTab('beranda');
         setTopIdx(0);
         setZone('content');
       }
@@ -1549,52 +1536,6 @@ export default function App() {
     [toggleFavoritePkg, showToast]
   );
 
-  const handleToggleFavorite = useCallback(
-    (pkg: string) => {
-      toggleFavoritePkg(pkg);
-    },
-    [toggleFavoritePkg]
-  );
-
-  const handleCloseFavPicker = useCallback(() => {
-    setShowFavPicker(false);
-  }, []);
-
-  const handleToggleChannelsExpanded = useCallback(() => {
-    setChannelsExpanded((prev) => !prev);
-  }, []);
-
-  const handleSelectWallpaper = useCallback((id: string) => {
-    setWpTargetIdx(2);
-    setPendingWpId(id);
-  }, []);
-
-  const handleCancelPendingWp = useCallback(() => {
-    setPendingWpId(null);
-  }, []);
-
-  const handleSettingsSystemAction = useCallback(
-    (id: 'theme' | 'sound' | 'screensaver' | 'settings') => {
-      if (id === 'theme') {
-        playSfx('select');
-        toggleTheme();
-      } else if (id === 'sound') {
-        toggleSound();
-      } else if (id === 'screensaver') {
-        setShowSettings(false);
-        setIsIdle(true);
-      } else {
-        void openTvSystem(id);
-      }
-    },
-    [toggleTheme, toggleSound]
-  );
-
-  const handleCloseSettings = useCallback(() => {
-    setPendingWpId(null);
-    setShowSettings(false);
-  }, []);
-
   if (isIdle) {
     return (
       <LockClockScreen
@@ -1609,18 +1550,11 @@ export default function App() {
 
   const focusedPkg =
     activeTab === 'beranda'
-      ? activeHomeRow === 'youtube'
-        ? null
-        : activeHomeRow === 'recent'
-          ? recentItems[safeRecentIdx]?.packageName
-          : dockItems[safeDockIdx]?.packageName
+      ? activeHomeRow === 'recent'
+        ? recentItems[safeRecentIdx]?.packageName
+        : dockItems[safeDockIdx]?.packageName
       : allAppsList[safeAppGridIdx]?.packageName;
-  const focusedAmbientGlow =
-    activeTab === 'beranda' && activeHomeRow === 'youtube'
-      ? 'rgba(239, 68, 68, 0.48)'
-      : focusedPkg
-        ? pickFocusGlow(focusedPkg)
-        : 'rgba(59, 130, 246, 0.35)';
+  const focusedAmbientGlow = focusedPkg ? pickFocusGlow(focusedPkg) : 'rgba(59, 130, 246, 0.35)';
 
   const activeColIdx =
     activeTab === 'beranda'
@@ -1675,8 +1609,9 @@ export default function App() {
           alt={activeHomeWp.name}
           style={{
             transform: `translate3d(${parallaxX}px, ${parallaxY}px, 0) scale(1.12)`,
+            transition: 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
-          className="tv-wallpaper absolute inset-0 w-full h-full object-cover pointer-events-none"
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
         />
       )}
       <div aria-hidden="true" className="absolute inset-0 tv-time-overlay pointer-events-none" />
@@ -1685,6 +1620,7 @@ export default function App() {
         aria-hidden="true"
         style={{
           background: `radial-gradient(ellipse 58% 42% at ${Math.min(Math.max(24 + activeColIdx * 13, 18), 82)}% 88%, ${focusedAmbientGlow} 0%, transparent 72%)`,
+          transition: 'background 450ms ease',
         }}
         className={`absolute inset-0 pointer-events-none ${
           theme === 'light' ? 'opacity-30' : 'opacity-55'
@@ -1732,7 +1668,7 @@ export default function App() {
           </div>
 
           {/* Lapisan 2: Terakhir Dibuka & YouTube Favorit saat scroll ke bawah */}
-          {(recentItems.length > 0 || visibleYtItems.length > 0) && (
+          {(recentItems.length > 0 || ytItems.length > 0) && (
             <div className="pt-2 pb-6 flex flex-col gap-2">
               <div ref={recentSectionRef}>
                 <RecentAppsRow
@@ -1747,7 +1683,7 @@ export default function App() {
 
               <div ref={ytSectionRef}>
                 <YouTubeFeedRow
-                  items={visibleYtItems}
+                  items={ytItems}
                   focusedIdx={ytFocusedIdx}
                   launchingId={launchingYtId}
                   scrollRef={ytScrollRef}
@@ -1790,10 +1726,12 @@ export default function App() {
           favoritePkgs={activeFavoritePkgs}
           pickerIdx={pickerIdx}
           pickerItemRefs={pickerItemRefs}
-          onToggleFavorite={handleToggleFavorite}
-          onClose={handleCloseFavPicker}
+          onToggleFavorite={(pkg) => toggleFavoritePkg(pkg)}
+          onClose={() => setShowFavPicker(false)}
         />
       )}
+
+      {showBootSplash && <BootSplash onDone={() => setShowBootSplash(false)} />}
 
       {showSettings && (
         <SettingsDrawer
@@ -1813,13 +1751,31 @@ export default function App() {
           channelHeaderRef={channelHeaderRef}
           channelRefs={channelRefs}
           systemRefs={systemRefs}
-          onToggleChannelsExpanded={handleToggleChannelsExpanded}
+          onToggleChannelsExpanded={() => setChannelsExpanded((prev) => !prev)}
           onToggleChannel={toggleChannel}
-          onSelectWallpaper={handleSelectWallpaper}
+          onSelectWallpaper={(id) => {
+            setWpTargetIdx(2);
+            setPendingWpId(id);
+          }}
           onApplyWallpaper={applyWallpaper}
-          onCancelPendingWp={handleCancelPendingWp}
-          onSystemAction={handleSettingsSystemAction}
-          onClose={handleCloseSettings}
+          onCancelPendingWp={() => setPendingWpId(null)}
+          onSystemAction={(id) => {
+            if (id === 'theme') {
+              playSfx('select');
+              toggleTheme();
+            } else if (id === 'sound') {
+              toggleSound();
+            } else if (id === 'screensaver') {
+              setShowSettings(false);
+              setIsIdle(true);
+            } else {
+              void openTvSystem(id);
+            }
+          }}
+          onClose={() => {
+            setPendingWpId(null);
+            setShowSettings(false);
+          }}
         />
       )}
     </div>

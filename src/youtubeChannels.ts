@@ -4,40 +4,28 @@ import type { YouTubeChannelPreset } from './types';
 // Untuk menambah/mengganti channel, cukup ubah atau tambahkan Channel ID (diawali "UC...") di sini.
 export const YOUTUBE_CHANNEL_PRESETS: readonly YouTubeChannelPreset[] = [
   {
-    id: 'UC5BMIWZe9isJXLZZWPWvBlg',
-    name: 'KOMPASTV',
-    category: 'Berita',
+    id: 'UCPotnGNahFjLWjfsq4KYvuQ',
+    name: 'Relaxation Film',
+    category: 'Dokumenter',
     defaultEnabled: true,
   },
   {
-    id: 'UC14ZPESWWYEad62pX4q9qTw',
-    name: 'CNN Indonesia',
-    category: 'Berita',
+    id: 'UC5CuSY0WvYaXrSOs7RdWCAw',
+    name: 'Hristov',
+    category: 'Sport',
     defaultEnabled: true,
   },
   {
-    id: 'UC1tVU8z1Y_w21T6r3a930rQ',
+    id: 'UC1dI4tO13ApuSX0QeX8pHng',
     name: 'GadgetIn',
     category: 'Teknologi',
     defaultEnabled: true,
   },
   {
-    id: 'UCsooa4yRKGN_zEE8iknghZA',
-    name: 'TED-Ed',
-    category: 'Edukasi',
+    id: 'UC0wcInYT2CjmiQdc_9vXBrA',
+    name: 'Olandrys',
+    category: 'Music',
     defaultEnabled: true,
-  },
-  {
-    id: 'UCpVm7bg6pXKo1Pr6k5kxG9A',
-    name: 'National Geographic',
-    category: 'Dokumenter',
-    defaultEnabled: false,
-  },
-  {
-    id: 'UCSJ4gkVC6NrvII8umztf0Ow',
-    name: 'Lofi Girl',
-    category: 'Musik',
-    defaultEnabled: false,
   },
 ];
 
