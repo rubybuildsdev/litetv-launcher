@@ -33,7 +33,7 @@ Launcher ruang keluarga bergaya lapang (Dock-only di layar utama + Lapisan 2 saa
   - Lapisan 2 (Scroll Bawah): Baris **Terakhir Dibuka** dan **YouTube Favorit** (via RSS publik, tanpa login/API key).
 - **Tab Aplikasi**: Grid aplikasi terpasang (`getInstalledApps()`) mendukung Android TV Banner (`isBanner`) dan ikon standar dengan penanda favorit Dock.
 - **Manajemen Favorit Dock**: Tambah/hapus melalui tombol `+` atau tahan OK (`550ms`) pada item Dock (Geser Kiri, Geser Kanan, Hapus dari Dock).
-- **Setelan Lengkap Tanpa Edit Kode**: Wallpaper Beranda & Mode Jam, tambah/hapus/toggle Channel YouTube (`@handle` atau `UC...`), Tema Gelap/Terang, Suara Navigasi (`SoundPool`), Mode Ringan (`Otomatis / Aktif / Mati`), Lokasi Cuaca (Deteksi IP Otomatis, daftar kota, atau Mati), Mode Jam Sekarang, dan pintasan Setelan Android TV.
+- **Setelan Lengkap Tanpa Edit Kode**: Wallpaper Beranda & Mode Jam, cari/tambah/hapus/toggle Channel YouTube berdasarkan nama channel, Tema Gelap/Terang, Suara Navigasi (`SoundPool`), Mode Ringan (`Otomatis / Aktif / Mati`), Lokasi Cuaca (Deteksi IP Otomatis, daftar kota, atau Mati), Mode Jam Sekarang, dan pintasan Setelan Android TV.
 - **Mode Jam / Screensaver**: Otomatis aktif setelah 3 menit idle; menampilkan tanggal, jam besar (`11rem`, Figtree) dengan *depth occlusion*, cuaca lokal & waktu terbit, dan satu petunjuk `"Tekan OK untuk membuka"`.
 
 ## Brand Commitments

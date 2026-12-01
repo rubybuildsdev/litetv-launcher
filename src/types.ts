@@ -95,14 +95,16 @@ export interface DockActionOption {
 export type Zone = 'top' | 'content';
 export type TabId = 'beranda' | 'aplikasi';
 export type TopNavId = 'beranda' | 'aplikasi' | 'input' | 'wifi' | 'settings';
-export type SettingsSection = 'wallpapers' | 'channels' | 'system';
+export type SettingsView = 'main' | 'channels' | 'weather';
+export type SettingsSection = 'wallpapers' | 'menu';
 export type WallpaperTarget = 'home' | 'lock' | 'both';
 
-export const SYSTEM_ACTIONS = [
+export const SETTINGS_MENU_ITEMS = [
+  { id: 'channels' as const, label: 'Channel YouTube' },
+  { id: 'weather' as const, label: 'Lokasi Cuaca' },
   { id: 'theme' as const, label: 'Tema Tampilan' },
   { id: 'sound' as const, label: 'Suara Navigasi' },
-  { id: 'lowRam' as const, label: 'Mode Ringan (TV Low-End)' },
-  { id: 'weather' as const, label: 'Lokasi Cuaca' },
-  { id: 'screensaver' as const, label: 'Mode Jam Sekarang' },
+  { id: 'lowRam' as const, label: 'Mode Ringan' },
+  { id: 'screensaver' as const, label: 'Mode Jam' },
   { id: 'settings' as const, label: 'Setelan Android TV' },
 ];

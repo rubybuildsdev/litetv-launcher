@@ -49,6 +49,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONObject;
 import org.xmlpull.v1.XmlPullParser;
 
 @CapacitorPlugin(name = "TvBridge")
@@ -561,14 +562,16 @@ public class TvBridgePlugin extends Plugin {
     private static final Pattern YT_HANDLE_URL_PATTERN = Pattern.compile("youtube\\.com/@([A-Za-z0-9._-]+)");
     private static final Pattern YT_HTML_ID_PATTERN =
             Pattern.compile("(?:channel_id=|\"externalId\"\\s*:\\s*\"|\"browseId\"\\s*:\\s*\")(UC[A-Za-z0-9_-]{22})");
+    private static final Pattern YT_SEARCH_CHANNEL_PATTERN =
+            Pattern.compile("\"channelRenderer\":\\{\"channelId\":\"(UC[A-Za-z0-9_-]{22})\",\"title\":\\{\"simpleText\":\"((?:\\\\.|[^\"\\\\])*)\"");
     private static final Pattern HTML_TITLE_PATTERN = Pattern.compile("<title>([^<]+)</title>", Pattern.CASE_INSENSITIVE);
 
     @PluginMethod
-    public void resolveYouTubeChannel(PluginCall call) {
-        String raw = call.getString("input", "");
+    public void searchYouTubeChannels(PluginCall call) {
+        String raw = call.getString("query", "");
         String trimmed = raw != null ? raw.trim() : "";
         if (trimmed.isEmpty()) {
-            call.reject("Input channel kosong");
+            call.reject("Ketik nama channel YouTube");
             return;
         }
         if (bgExecutor.isShutdown()) {
@@ -578,12 +581,10 @@ public class TvBridgePlugin extends Plugin {
         try {
             bgExecutor.execute(() -> {
                 try {
-                    JSObject resolved = resolveChannelSync(trimmed);
-                    if (resolved == null) {
-                        call.reject("Channel YouTube tidak ditemukan");
-                    } else {
-                        call.resolve(resolved);
-                    }
+                    JSArray channels = searchChannelsSync(trimmed);
+                    JSObject ret = new JSObject();
+                    ret.put("channels", channels);
+                    call.resolve(ret);
                 } catch (Exception e) {
                     call.reject("Gagal mencari channel: " + e.getMessage());
                 }
@@ -593,7 +594,8 @@ public class TvBridgePlugin extends Plugin {
         }
     }
 
-    private JSObject resolveChannelSync(String input) {
+    private JSArray searchChannelsSync(String input) {
+        JSArray out = new JSArray();
         Matcher idMatcher = YT_CHANNEL_ID_PATTERN.matcher(input);
         if (idMatcher.find() && (input.startsWith("UC") || input.contains("/channel/"))) {
             String channelId = idMatcher.group(1);
@@ -601,23 +603,51 @@ public class TvBridgePlugin extends Plugin {
             JSObject obj = new JSObject();
             obj.put("id", channelId);
             obj.put("name", title != null && !title.isEmpty() ? title : channelId);
-            return obj;
+            out.put(obj);
+            return out;
         }
 
-        String handle = null;
         Matcher urlHandle = YT_HANDLE_URL_PATTERN.matcher(input);
+        String explicitHandle = null;
         if (urlHandle.find()) {
-            handle = urlHandle.group(1);
-        } else if (input.startsWith("@")) {
-            handle = input.substring(1).trim();
-        } else if (input.matches("[A-Za-z0-9._-]+")) {
-            handle = input;
+            explicitHandle = urlHandle.group(1);
+        } else if (input.startsWith("@") && input.substring(1).matches("[A-Za-z0-9._-]+")) {
+            explicitHandle = input.substring(1);
         }
-        if (handle == null || handle.isEmpty() || !handle.matches("[A-Za-z0-9._-]+")) {
-            return null;
+        if (explicitHandle != null && !explicitHandle.isEmpty()) {
+            JSObject single = resolveHandleSync(explicitHandle);
+            if (single != null) {
+                out.put(single);
+                return out;
+            }
         }
 
-        String html = fetchTextBounded("https://www.youtube.com/@" + Uri.encode(handle), "Mozilla/5.0", 512 * 1024);
+        String searchHtml = fetchTextBounded(
+                "https://www.youtube.com/results?search_query=" + Uri.encode(input) + "&sp=EgIQAg%3D%3D",
+                "Mozilla/5.0",
+                2 * 1024 * 1024
+        );
+        if (searchHtml != null && !searchHtml.isEmpty()) {
+            Set<String> seen = new HashSet<>();
+            Matcher m = YT_SEARCH_CHANNEL_PATTERN.matcher(searchHtml);
+            while (m.find() && out.length() < 5) {
+                String cid = m.group(1);
+                String rawName = m.group(2);
+                if (cid == null || seen.contains(cid)) continue;
+                seen.add(cid);
+                String name = unescapeJsonString(rawName);
+                if (name.isEmpty()) name = cid;
+                JSObject obj = new JSObject();
+                obj.put("id", cid);
+                obj.put("name", name);
+                out.put(obj);
+            }
+        }
+        return out;
+    }
+
+    private JSObject resolveHandleSync(String handle) {
+        String html = fetchTextBounded("https://www.youtube.com/@" + Uri.encode(handle), "Mozilla/5.0", 1536 * 1024);
         if (html == null || html.isEmpty()) return null;
 
         Matcher htmlId = YT_HTML_ID_PATTERN.matcher(html);
@@ -640,6 +670,15 @@ public class TvBridgePlugin extends Plugin {
         obj.put("id", channelId);
         obj.put("name", name);
         return obj;
+    }
+
+    private String unescapeJsonString(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        try {
+            return new JSONObject("{\"t\":\"" + raw + "\"}").optString("t", raw).trim();
+        } catch (Exception ignored) {
+            return raw.replace("\\\"", "\"").replace("\\\\", "\\").trim();
+        }
     }
 
     private String fetchRssChannelTitle(String channelId) {

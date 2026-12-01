@@ -15,8 +15,8 @@ Peluncur (**Android TV Launcher**) yang ringan, bersih, dan ramah remote D-Pad �
 - **Mode Jam (Screensaver)**: Aktif otomatis setelah 3 menit idle atau manual dari Setelan, memakai font bundled **Figtree** dan efek *depth occlusion* pada wallpaper bawaan.
 - **Suara Navigasi Native (`SoundPool`)**: Respons audio rendah-latensi via Android `SoundPool` dengan fallback Web Audio di browser.
 - **Bebas Edit Kode untuk Pengguna TV**:
-  - **Lokasi Cuaca**: Deteksi otomatis via IP, pilih dari daftar kota, atau nonaktifkan di **Setelan → Sistem TV → Lokasi Cuaca**.
-  - **Channel YouTube**: Tambah/hapus langsung dari **Setelan → Channel YouTube Beranda** memakai `@handle`, URL channel, atau ID `UC...`.
+  - **Lokasi Cuaca**: Deteksi otomatis via IP, pilih dari daftar kota, atau nonaktifkan di **Setelan → Lokasi Cuaca**.
+  - **Channel YouTube**: Cari berdasarkan nama channel (mis. `GadgetIn`, `KompasTV`) atau tambah/hapus langsung di **Setelan → Channel YouTube**.
   - **Tema Gelap / Terang & Wallpaper**: Pengaturan terpisah untuk Beranda dan Mode Jam.
 
 ---
@@ -58,9 +58,9 @@ Pilih salah satu cara paling mudah:
 ### 4. Tips Pengaturan Awal di TV
 1. Buka **Setelan** (ikon gerigi kanan atas):
    - **Wallpaper**: Pilih wallpaper Beranda dan Mode Jam.
-   - **Channel YouTube Beranda**: Klik **+ Tambah Channel** lalu ketik `@handle` (contoh: `@GadgetIn`) atau Channel ID `UC...`.
-   - **Mode Ringan (TV Low-End)**: Biarkan **Otomatis** (menyala sendiri di TV RAM ≤ 2 GB), atau ubah ke **Aktif** jika TV masih terasa berat.
-   - **Lokasi Cuaca**: Klik **Deteksi Otomatis (IP)** atau pilih kota terdekat dari daftar.
+   - **Channel YouTube**: Buka **Channel YouTube**, ketik nama channel yang Anda sukai (contoh: `GadgetIn`, `KompasTV`, `Lofi Girl`) → **Cari** → pilih dari hasil pencarian.
+   - **Mode Ringan**: Biarkan **Auto / Otomatis** (menyala sendiri di TV RAM ≤ 2 GB), atau ubah ke **Aktif** jika TV masih terasa berat.
+   - **Lokasi Cuaca**: Buka **Lokasi Cuaca**, klik **Deteksi Otomatis** atau pilih kota terdekat dari daftar.
 2. Di layar utama, klik tombol **`+`** di ujung Dock (atau **tahan tombol OK 0,5 detik** di tab Aplikasi) untuk menyematkan aplikasi favorit ke Dock.
 
 ---

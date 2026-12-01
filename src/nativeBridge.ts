@@ -30,7 +30,7 @@ export interface DockSignals {
 interface TvBridgePlugin {
   getInstalledApps(): Promise<{ apps: NativeInstalledApp[] }>;
   getDockSignals(): Promise<DockSignals>;
-  resolveYouTubeChannel(options: { input: string }): Promise<{ id: string; name: string }>;
+  searchYouTubeChannels(options: { query: string }): Promise<{ channels: { id: string; name: string }[] }>;
   fetchYouTubeFeed(options: {
     channelIds: string[];
     maxPerChannel?: number;
@@ -254,13 +254,16 @@ export async function getDockSignals(): Promise<DockSignals> {
   }
 }
 
-export async function resolveYouTubeChannel(input: string): Promise<{ id: string; name: string }> {
-  const trimmed = input.trim();
+export async function searchYouTubeChannels(
+  query: string
+): Promise<{ id: string; name: string }[]> {
+  const trimmed = query.trim();
   if (!trimmed) {
-    throw new Error('Masukkan @handle atau ID channel YouTube');
+    throw new Error('Ketik nama channel YouTube');
   }
   if (isNative) {
-    return TvBridge.resolveYouTubeChannel({ input: trimmed });
+    const res = await TvBridge.searchYouTubeChannels({ query: trimmed });
+    return res.channels ?? [];
   }
 
   // Preview browser via Vite proxy (/yt-rss dan /yt-channel)
@@ -273,43 +276,68 @@ export async function resolveYouTubeChannel(input: string): Promise<{ id: string
         const xml = await res.text();
         const doc = new DOMParser().parseFromString(xml, 'application/xml');
         const title = doc.querySelector('feed > title')?.textContent?.trim();
-        return { id: channelId, name: title || channelId };
+        return [{ id: channelId, name: title || channelId }];
       }
     } catch {
       // Fallback ke ID jika offline di preview
     }
-    return { id: channelId, name: channelId };
+    return [{ id: channelId, name: channelId }];
   }
 
   const urlHandle = trimmed.match(/youtube\.com\/@([A-Za-z0-9._-]+)/);
-  const handle = urlHandle
+  const explicitHandle = urlHandle
     ? urlHandle[1]
-    : trimmed.startsWith('@')
-      ? trimmed.slice(1).trim()
-      : trimmed;
-  if (!/^[A-Za-z0-9._-]+$/.test(handle)) {
-    throw new Error('Format channel tidak valid');
-  }
+    : trimmed.startsWith('@') && /^[A-Za-z0-9._-]+$/.test(trimmed.slice(1))
+      ? trimmed.slice(1)
+      : null;
 
-  const res = await fetch(`/yt-channel/@${encodeURIComponent(handle)}`);
-  if (!res.ok) {
-    throw new Error('Channel tidak ditemukan');
-  }
-  const html = await res.text();
-  const idMatch = html.match(/(?:channel_id=|"externalId"\s*:\s*"|"browseId"\s*:\s*")(UC[A-Za-z0-9_-]{22})/);
-  if (!idMatch) {
-    throw new Error('ID channel tidak ditemukan');
-  }
-  const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
-  let name = `@${handle}`;
-  if (titleMatch) {
-    const doc = new DOMParser().parseFromString(titleMatch[1], 'text/html');
-    const decoded = (doc.body.textContent ?? '').replace(/\s*-\s*YouTube$/i, '').trim();
-    if (decoded && decoded.toLowerCase() !== 'youtube') {
-      name = decoded;
+  if (explicitHandle) {
+    const res = await fetch(`/yt-channel/@${encodeURIComponent(explicitHandle)}`);
+    if (res.ok) {
+      const html = await res.text();
+      const idMatch = html.match(
+        /(?:channel_id=|"externalId"\s*:\s*"|"browseId"\s*:\s*")(UC[A-Za-z0-9_-]{22})/
+      );
+      if (idMatch) {
+        const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
+        let name = `@${explicitHandle}`;
+        if (titleMatch) {
+          const doc = new DOMParser().parseFromString(titleMatch[1], 'text/html');
+          const decoded = (doc.body.textContent ?? '').replace(/\s*-\s*YouTube$/i, '').trim();
+          if (decoded && decoded.toLowerCase() !== 'youtube') {
+            name = decoded;
+          }
+        }
+        return [{ id: idMatch[1], name }];
+      }
     }
   }
-  return { id: idMatch[1], name };
+
+  const searchRes = await fetch(
+    `/yt-channel/results?search_query=${encodeURIComponent(trimmed)}&sp=EgIQAg%3D%3D`
+  );
+  if (!searchRes.ok) {
+    throw new Error('Gagal mencari channel YouTube');
+  }
+  const html = await searchRes.text();
+  const pattern =
+    /"channelRenderer":\{"channelId":"(UC[A-Za-z0-9_-]{22})","title":\{"simpleText":"((?:\\.|[^"\\])*)"/g;
+  const results: { id: string; name: string }[] = [];
+  const seen = new Set<string>();
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(html)) !== null && results.length < 5) {
+    const id = match[1];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    let name = match[2];
+    try {
+      name = String(JSON.parse(`"${match[2]}"`)).trim();
+    } catch {
+      name = match[2].trim();
+    }
+    results.push({ id, name: name || id });
+  }
+  return results;
 }
 
 function readCachedYouTubeFeed(channelKey: string): CachedYouTubeFeed | null {

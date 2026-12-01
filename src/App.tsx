@@ -6,7 +6,7 @@ import { HomeClockBlock, LockClockScreen } from './components/Clock';
 import { Dock } from './components/Dock';
 import { FavoritePickerModal } from './components/FavoritePickerModal';
 import { RecentAppsRow } from './components/RecentAppsRow';
-import { SettingsDrawer } from './components/SettingsDrawer';
+import { SettingsDrawer, type YouTubeSearchResult } from './components/SettingsDrawer';
 import { TopNav } from './components/TopNav';
 import { YouTubeFeedRow } from './components/YouTubeFeedRow';
 import {
@@ -17,10 +17,10 @@ import {
   openExternalUrl,
   openTvSystem,
   readCachedApps,
-  resolveYouTubeChannel,
+  searchYouTubeChannels,
 } from './nativeBridge';
 import {
-  SYSTEM_ACTIONS,
+  SETTINGS_MENU_ITEMS,
   WEATHER_CITY_PRESETS,
   type DockActionId,
   type DockActionOption,
@@ -28,6 +28,7 @@ import {
   type InstalledApp,
   type LowRamMode,
   type SettingsSection,
+  type SettingsView,
   type TabId,
   type TopNavItem,
   type WallpaperTarget,
@@ -178,30 +179,6 @@ async function detectLocationByIp(): Promise<WeatherLocationConfig | null> {
   } catch {
     return null;
   }
-}
-
-type SystemSlot =
-  | { kind: 'action'; id: 'theme' | 'sound' | 'lowRam' | 'weather' | 'screensaver' | 'settings' }
-  | { kind: 'weatherAuto' }
-  | { kind: 'weatherOff' }
-  | { kind: 'weatherCity'; city: WeatherCityPreset };
-
-function resolveSystemSlot(idx: number, weatherExpanded: boolean): SystemSlot | null {
-  if (idx === 0) return { kind: 'action', id: 'theme' };
-  if (idx === 1) return { kind: 'action', id: 'sound' };
-  if (idx === 2) return { kind: 'action', id: 'lowRam' };
-  if (idx === 3) return { kind: 'action', id: 'weather' };
-  const extra = weatherExpanded ? 2 + WEATHER_CITY_PRESETS.length : 0;
-  if (weatherExpanded && idx >= 4 && idx < 4 + extra) {
-    const sub = idx - 4;
-    if (sub === 0) return { kind: 'weatherAuto' };
-    if (sub === 1) return { kind: 'weatherOff' };
-    const city = WEATHER_CITY_PRESETS[sub - 2];
-    return city ? { kind: 'weatherCity', city } : null;
-  }
-  if (idx === 4 + extra) return { kind: 'action', id: 'screensaver' };
-  if (idx === 5 + extra) return { kind: 'action', id: 'settings' };
-  return null;
 }
 
 function weatherCodeToLabel(code: number): string {
@@ -454,10 +431,9 @@ export default function App() {
   const [pickerIdx, setPickerIdx] = useState(0);
 
   const [showSettings, setShowSettings] = useState(false);
-  const [channelsExpanded, setChannelsExpanded] = useState(false);
+  const [settingsView, setSettingsView] = useState<SettingsView>('main');
+  const [ytSearchResults, setYtSearchResults] = useState<YouTubeSearchResult[]>([]);
   const [channelActionCol, setChannelActionCol] = useState<0 | 1>(0);
-  const [addingChannel, setAddingChannel] = useState(false);
-  const [weatherExpanded, setWeatherExpanded] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('wallpapers');
   const [settingsIdx, setSettingsIdx] = useState(0);
 
@@ -473,9 +449,9 @@ export default function App() {
   const appCardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const pickerItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const wpRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const channelHeaderRef = useRef<HTMLButtonElement | null>(null);
+  const menuRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const channelRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const systemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const weatherRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -530,15 +506,29 @@ export default function App() {
     });
   }, []);
 
-  const handleAddChannel = useCallback(
-    async (rawInput: string) => {
-      const resolved = await resolveYouTubeChannel(rawInput);
+  const handleSearchChannels = useCallback(async (query: string) => {
+    const results = await searchYouTubeChannels(query);
+    setYtSearchResults(results);
+    if (results.length > 0) {
+      setSettingsIdx(2);
+      setChannelActionCol(0);
+    }
+    return results;
+  }, []);
+
+  const handleClearChannelSearch = useCallback(() => {
+    setYtSearchResults([]);
+    setSettingsIdx(1);
+    setChannelActionCol(0);
+  }, []);
+
+  const handleAddResolvedChannel = useCallback(
+    (resolved: YouTubeSearchResult) => {
       const alreadyExists = allChannels.some((c) => c.id === resolved.id);
       if (alreadyExists) {
         if (!enabledChannelIds.includes(resolved.id)) {
           toggleChannel(resolved.id);
         }
-        setAddingChannel(false);
         showToast(`${resolved.name} sudah ada`);
         return;
       }
@@ -570,7 +560,6 @@ export default function App() {
         }
         return next;
       });
-      setAddingChannel(false);
       showToast(`${resolved.name} ditambahkan`);
     },
     [allChannels, enabledChannelIds, showToast, toggleChannel]
@@ -636,8 +625,6 @@ export default function App() {
     setWeatherDetecting(false);
     if (detected) {
       persistWeatherLocation(detected);
-      setWeatherExpanded(false);
-      setSettingsIdx(3);
       showToast(`Lokasi cuaca: ${detected.city}`);
     } else {
       showToast('Gagal deteksi lokasi otomatis');
@@ -646,8 +633,6 @@ export default function App() {
 
   const handleSelectWeatherOff = useCallback(() => {
     persistWeatherLocation({ mode: 'off', city: '', lat: 0, lon: 0, timezone: 'auto' });
-    setWeatherExpanded(false);
-    setSettingsIdx(3);
     showToast('Cuaca dinonaktifkan');
   }, [persistWeatherLocation, showToast]);
 
@@ -660,8 +645,6 @@ export default function App() {
         lon: preset.lon,
         timezone: preset.timezone,
       });
-      setWeatherExpanded(false);
-      setSettingsIdx(3);
       showToast(`Lokasi cuaca: ${preset.city}`);
     },
     [persistWeatherLocation, showToast]
@@ -1130,6 +1113,20 @@ export default function App() {
     };
   }, [showSettings, showFavPicker, dockActionTarget]);
 
+  const handleChangeSettingsView = useCallback((view: SettingsView) => {
+    setSettingsView(view);
+    setChannelActionCol(0);
+    if (view === 'channels') {
+      setSettingsIdx(1);
+    } else if (view === 'weather') {
+      setSettingsIdx(1);
+    } else {
+      setYtSearchResults([]);
+      setSettingsSection('menu');
+      setSettingsIdx((prev) => (prev === 0 || prev === 1 ? prev : 0));
+    }
+  }, []);
+
   useEffect(() => {
     const onNativeBack = () => {
       playSfx('back');
@@ -1141,15 +1138,13 @@ export default function App() {
         setShowFavPicker(false);
       } else if (pendingWpId) {
         setPendingWpId(null);
-      } else if (addingChannel) {
-        setAddingChannel(false);
-      } else if (channelsExpanded) {
-        setChannelsExpanded(false);
+      } else if (showSettings && settingsView !== 'main') {
+        const prevMenuIdx = settingsView === 'weather' ? 1 : 0;
+        setSettingsView('main');
+        setYtSearchResults([]);
         setChannelActionCol(0);
-        if (settingsSection === 'channels') setSettingsIdx(0);
-      } else if (weatherExpanded) {
-        setWeatherExpanded(false);
-        if (settingsSection === 'system') setSettingsIdx(3);
+        setSettingsSection('menu');
+        setSettingsIdx(prevMenuIdx);
       } else if (showSettings) {
         setShowSettings(false);
       } else if (activeTab === 'aplikasi') {
@@ -1167,10 +1162,7 @@ export default function App() {
     dockActionTarget,
     showFavPicker,
     pendingWpId,
-    addingChannel,
-    channelsExpanded,
-    weatherExpanded,
-    settingsSection,
+    settingsView,
     showSettings,
     activeTab,
     zone,
@@ -1202,15 +1194,14 @@ export default function App() {
   useEffect(() => {
     if (!showSettings || pendingWpId) return;
     let targetEl: HTMLButtonElement | null = null;
-    if (settingsSection === 'wallpapers') {
+    if (settingsView === 'channels') {
+      targetEl = channelRefs.current[settingsIdx] ?? null;
+    } else if (settingsView === 'weather') {
+      targetEl = weatherRefs.current[settingsIdx] ?? null;
+    } else if (settingsSection === 'wallpapers') {
       targetEl = wpRefs.current[settingsIdx] ?? null;
-    } else if (settingsSection === 'channels') {
-      targetEl =
-        settingsIdx === 0
-          ? channelHeaderRef.current
-          : channelRefs.current[settingsIdx - 1] ?? null;
-    } else if (settingsSection === 'system') {
-      targetEl = systemRefs.current[settingsIdx] ?? null;
+    } else if (settingsSection === 'menu') {
+      targetEl = menuRefs.current[settingsIdx] ?? null;
     }
     if (targetEl) {
       targetEl.scrollIntoView({
@@ -1219,7 +1210,7 @@ export default function App() {
         behavior: isLowRamDevice || isRapidNavRef.current ? 'auto' : 'smooth',
       });
     }
-  }, [showSettings, pendingWpId, settingsSection, settingsIdx, isLowRamDevice]);
+  }, [showSettings, pendingWpId, settingsView, settingsSection, settingsIdx, isLowRamDevice]);
 
   const keyStateRef = useRef({
     isIdle,
@@ -1232,10 +1223,9 @@ export default function App() {
     pendingWpId,
     wpTargetIdx,
     showSettings,
-    channelsExpanded,
+    settingsView,
+    ytSearchResults,
     channelActionCol,
-    addingChannel,
-    weatherExpanded,
     settingsSection,
     settingsIdx,
     zone,
@@ -1254,6 +1244,7 @@ export default function App() {
     selectTab,
     launchAndTrack,
     toggleChannel,
+    handleAddResolvedChannel,
     handleRemoveChannel,
     launchYouTubeVideo,
     toggleFavoritePkg,
@@ -1280,10 +1271,9 @@ export default function App() {
       pendingWpId,
       wpTargetIdx,
       showSettings,
-      channelsExpanded,
+      settingsView,
+      ytSearchResults,
       channelActionCol,
-      addingChannel,
-      weatherExpanded,
       settingsSection,
       settingsIdx,
       zone,
@@ -1302,6 +1292,7 @@ export default function App() {
       selectTab,
       launchAndTrack,
       toggleChannel,
+      handleAddResolvedChannel,
       handleRemoveChannel,
       launchYouTubeVideo,
       toggleFavoritePkg,
@@ -1331,7 +1322,7 @@ export default function App() {
       if (targetEl && (targetEl.tagName === 'INPUT' || targetEl.tagName === 'TEXTAREA')) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          setAddingChannel(false);
+          targetEl.blur();
         }
         return;
       }
@@ -1347,10 +1338,9 @@ export default function App() {
         pendingWpId: curPendingWpId,
         wpTargetIdx: curWpTargetIdx,
         showSettings: curShowSettings,
-        channelsExpanded: curChannelsExpanded,
+        settingsView: curSettingsView,
+        ytSearchResults: curYtSearchResults,
         channelActionCol: curChannelActionCol,
-        addingChannel: curAddingChannel,
-        weatherExpanded: curWeatherExpanded,
         settingsSection: curSettingsSection,
         settingsIdx: curSettingsIdx,
         zone: curZone,
@@ -1369,6 +1359,7 @@ export default function App() {
         selectTab: curSelectTab,
         launchAndTrack: curLaunchAndTrack,
         toggleChannel: curToggleChannel,
+        handleAddResolvedChannel: curHandleAddResolvedChannel,
         handleRemoveChannel: curHandleRemoveChannel,
         launchYouTubeVideo: curLaunchYouTubeVideo,
         toggleFavoritePkg: curToggleFavoritePkg,
@@ -1473,59 +1464,151 @@ export default function App() {
         if (isBack) {
           e.preventDefault();
           playSfx('back');
-          if (curAddingChannel) {
-            setAddingChannel(false);
-          } else if (curChannelsExpanded) {
-            setChannelsExpanded(false);
+          if (curSettingsView !== 'main') {
+            const backIdx = curSettingsView === 'weather' ? 1 : 0;
+            setSettingsView('main');
+            setYtSearchResults([]);
             setChannelActionCol(0);
-            if (curSettingsSection === 'channels') setSettingsIdx(0);
-          } else if (curWeatherExpanded) {
-            setWeatherExpanded(false);
-            if (curSettingsSection === 'system') setSettingsIdx(3);
+            setSettingsSection('menu');
+            setSettingsIdx(backIdx);
           } else {
             setShowSettings(false);
           }
           return;
         }
 
-        const weatherExtra = curWeatherExpanded ? 2 + WEATHER_CITY_PRESETS.length : 0;
-        const maxSystemIdx = SYSTEM_ACTIONS.length - 1 + weatherExtra;
-        const maxChannelIdx = curChannelsExpanded ? curAllChannels.length + 1 : 0;
+        if (curSettingsView === 'channels') {
+          const savedStart = 2 + curYtSearchResults.length;
+          const maxChIdx = 1 + curYtSearchResults.length + curAllChannels.length;
+          if (key === 'ArrowDown') {
+            e.preventDefault();
+            playSfx('move');
+            setSettingsIdx((prev) => Math.min(prev + 1, maxChIdx));
+            setChannelActionCol(0);
+          } else if (key === 'ArrowUp') {
+            e.preventDefault();
+            playSfx('move');
+            setSettingsIdx((prev) => Math.max(prev - 1, 0));
+            setChannelActionCol(0);
+          } else if (key === 'ArrowRight' && curSettingsIdx >= savedStart) {
+            e.preventDefault();
+            const ch = curAllChannels[curSettingsIdx - savedStart];
+            if (ch?.isCustom && curChannelActionCol === 0) {
+              playSfx('move');
+              setChannelActionCol(1);
+            } else if (ch) {
+              playSfx('select');
+              curToggleChannel(ch.id);
+            }
+          } else if (key === 'ArrowLeft' && curSettingsIdx >= savedStart) {
+            e.preventDefault();
+            const ch = curAllChannels[curSettingsIdx - savedStart];
+            if (ch?.isCustom && curChannelActionCol === 1) {
+              playSfx('move');
+              setChannelActionCol(0);
+            } else if (ch) {
+              playSfx('select');
+              curToggleChannel(ch.id);
+            }
+          } else if (isOk) {
+            e.preventDefault();
+            playSfx('select');
+            if (curSettingsIdx === 0) {
+              setSettingsView('main');
+              setYtSearchResults([]);
+              setChannelActionCol(0);
+              setSettingsSection('menu');
+              setSettingsIdx(0);
+            } else if (curSettingsIdx === 1) {
+              channelRefs.current[1]?.click();
+            } else if (curSettingsIdx < savedStart) {
+              const res = curYtSearchResults[curSettingsIdx - 2];
+              if (res) curHandleAddResolvedChannel(res);
+            } else {
+              const ch = curAllChannels[curSettingsIdx - savedStart];
+              if (ch?.isCustom && curChannelActionCol === 1) {
+                curHandleRemoveChannel(ch.id);
+              } else if (ch) {
+                curToggleChannel(ch.id);
+              }
+            }
+          }
+          return;
+        }
+
+        if (curSettingsView === 'weather') {
+          const maxWIdx = 2 + WEATHER_CITY_PRESETS.length;
+          if (key === 'ArrowDown') {
+            e.preventDefault();
+            playSfx('move');
+            if (curSettingsIdx === 0) {
+              setSettingsIdx(1);
+            } else {
+              const isLastRow =
+                curSettingsIdx === maxWIdx ||
+                (curSettingsIdx % 2 === 1 && curSettingsIdx + 1 === maxWIdx);
+              if (!isLastRow) {
+                setSettingsIdx((prev) => Math.min(prev + 2, maxWIdx));
+              }
+            }
+          } else if (key === 'ArrowUp') {
+            e.preventDefault();
+            playSfx('move');
+            if (curSettingsIdx === 1 || curSettingsIdx === 2) {
+              setSettingsIdx(0);
+            } else if (curSettingsIdx > 2) {
+              setSettingsIdx((prev) => prev - 2);
+            }
+          } else if (key === 'ArrowRight') {
+            e.preventDefault();
+            if (curSettingsIdx >= 1 && curSettingsIdx % 2 === 1 && curSettingsIdx + 1 <= maxWIdx) {
+              playSfx('move');
+              setSettingsIdx((prev) => prev + 1);
+            }
+          } else if (key === 'ArrowLeft') {
+            e.preventDefault();
+            if (curSettingsIdx >= 2 && curSettingsIdx % 2 === 0) {
+              playSfx('move');
+              setSettingsIdx((prev) => prev - 1);
+            }
+          } else if (isOk) {
+            e.preventDefault();
+            playSfx('select');
+            if (curSettingsIdx === 0) {
+              setSettingsView('main');
+              setSettingsSection('menu');
+              setSettingsIdx(1);
+            } else if (curSettingsIdx === 1) {
+              void curHandleSelectWeatherAuto();
+            } else if (curSettingsIdx === 2) {
+              curHandleSelectWeatherOff();
+            } else {
+              const city = WEATHER_CITY_PRESETS[curSettingsIdx - 3];
+              if (city) curHandleSelectWeatherCity(city);
+            }
+          }
+          return;
+        }
 
         if (key === 'ArrowDown') {
           e.preventDefault();
           playSfx('move');
           if (curSettingsSection === 'wallpapers') {
-            setSettingsSection('channels');
+            setSettingsSection('menu');
             setSettingsIdx(0);
-            setChannelActionCol(0);
-          } else if (curSettingsSection === 'channels') {
-            if (curSettingsIdx < maxChannelIdx) {
-              setSettingsIdx((prev) => prev + 1);
-              setChannelActionCol(0);
-            } else {
-              setSettingsSection('system');
-              setSettingsIdx(0);
-              setChannelActionCol(0);
-            }
-          } else {
-            setSettingsIdx((prev) => Math.min(prev + 1, maxSystemIdx));
+          } else if (curSettingsIdx <= 3) {
+            setSettingsIdx((prev) => prev + 2);
+          } else if (curSettingsIdx === 4 || curSettingsIdx === 5) {
+            setSettingsIdx(6);
           }
         } else if (key === 'ArrowUp') {
           e.preventDefault();
           playSfx('move');
-          if (curSettingsSection === 'system') {
-            if (curSettingsIdx > 0) {
-              setSettingsIdx((prev) => prev - 1);
-            } else {
-              setSettingsSection('channels');
-              setSettingsIdx(maxChannelIdx);
-              setChannelActionCol(0);
-            }
-          } else if (curSettingsSection === 'channels') {
-            if (curSettingsIdx > 0) {
-              setSettingsIdx((prev) => prev - 1);
-              setChannelActionCol(0);
+          if (curSettingsSection === 'menu') {
+            if (curSettingsIdx === 6) {
+              setSettingsIdx(4);
+            } else if (curSettingsIdx >= 2) {
+              setSettingsIdx((prev) => prev - 2);
             } else if (WALLPAPERS.length > 0) {
               setSettingsSection('wallpapers');
               setSettingsIdx(0);
@@ -1535,58 +1618,18 @@ export default function App() {
           e.preventDefault();
           if (curSettingsSection === 'wallpapers') {
             setSettingsIdx((prev) => Math.min(prev + 1, WALLPAPERS.length - 1));
-          } else if (curSettingsSection === 'channels' && curChannelsExpanded && curSettingsIdx > 0) {
-            const ch = curAllChannels[curSettingsIdx - 1];
-            if (ch?.isCustom) {
-              if (curChannelActionCol === 0) {
-                playSfx('move');
-                setChannelActionCol(1);
-              }
-            } else if (ch) {
-              playSfx('select');
-              curToggleChannel(ch.id);
-            }
-          } else if (curSettingsSection === 'system') {
-            const slot = resolveSystemSlot(curSettingsIdx, curWeatherExpanded);
-            if (slot?.kind === 'action') {
-              if (slot.id === 'theme') {
-                playSfx('select');
-                curToggleTheme();
-              } else if (slot.id === 'sound') {
-                curToggleSound();
-              } else if (slot.id === 'lowRam') {
-                playSfx('select');
-                curCycleLowRamMode();
-              }
-            }
+          } else if (curSettingsIdx === 0 || curSettingsIdx === 2 || curSettingsIdx === 4) {
+            playSfx('move');
+            setSettingsIdx((prev) => prev + 1);
           }
         } else if (key === 'ArrowLeft') {
           e.preventDefault();
           if (curSettingsSection === 'wallpapers') {
             playSfx('move');
             setSettingsIdx((prev) => Math.max(prev - 1, 0));
-          } else if (curSettingsSection === 'channels' && curChannelsExpanded && curSettingsIdx > 0) {
-            const ch = curAllChannels[curSettingsIdx - 1];
-            if (ch?.isCustom && curChannelActionCol === 1) {
-              playSfx('move');
-              setChannelActionCol(0);
-            } else if (ch) {
-              playSfx('select');
-              curToggleChannel(ch.id);
-            }
-          } else if (curSettingsSection === 'system') {
-            const slot = resolveSystemSlot(curSettingsIdx, curWeatherExpanded);
-            if (slot?.kind === 'action') {
-              if (slot.id === 'theme') {
-                playSfx('select');
-                curToggleTheme();
-              } else if (slot.id === 'sound') {
-                curToggleSound();
-              } else if (slot.id === 'lowRam') {
-                playSfx('select');
-                curCycleLowRamMode();
-              }
-            }
+          } else if (curSettingsIdx === 1 || curSettingsIdx === 3 || curSettingsIdx === 5) {
+            playSfx('move');
+            setSettingsIdx((prev) => prev - 1);
           }
         } else if (isOk) {
           e.preventDefault();
@@ -1594,52 +1637,33 @@ export default function App() {
             playSfx('select');
             setWpTargetIdx(2);
             setPendingWpId(WALLPAPERS[curSettingsIdx].id);
-          } else if (curSettingsSection === 'channels') {
-            playSfx('select');
-            if (curSettingsIdx === 0) {
-              setChannelsExpanded((prev) => !prev);
+          } else if (curSettingsSection === 'menu') {
+            const act = SETTINGS_MENU_ITEMS[curSettingsIdx]?.id;
+            if (!act) return;
+            if (act === 'channels') {
+              playSfx('select');
+              setSettingsView('channels');
+              setSettingsIdx(1);
               setChannelActionCol(0);
-              setAddingChannel(false);
-            } else if (curChannelsExpanded && curSettingsIdx === curAllChannels.length + 1) {
-              setAddingChannel(true);
-            } else if (curChannelsExpanded && curAllChannels[curSettingsIdx - 1]) {
-              const ch = curAllChannels[curSettingsIdx - 1];
-              if (ch.isCustom && curChannelActionCol === 1) {
-                curHandleRemoveChannel(ch.id);
-              } else {
-                curToggleChannel(ch.id);
-              }
-            }
-          } else if (curSettingsSection === 'system') {
-            const slot = resolveSystemSlot(curSettingsIdx, curWeatherExpanded);
-            if (!slot) return;
-            if (slot.kind === 'weatherAuto') {
+            } else if (act === 'weather') {
               playSfx('select');
-              void curHandleSelectWeatherAuto();
-            } else if (slot.kind === 'weatherOff') {
-              playSfx('select');
-              curHandleSelectWeatherOff();
-            } else if (slot.kind === 'weatherCity') {
-              playSfx('select');
-              curHandleSelectWeatherCity(slot.city);
-            } else if (slot.id === 'theme') {
+              setSettingsView('weather');
+              setSettingsIdx(1);
+            } else if (act === 'theme') {
               playSfx('select');
               curToggleTheme();
-            } else if (slot.id === 'sound') {
+            } else if (act === 'sound') {
               curToggleSound();
-            } else if (slot.id === 'lowRam') {
+            } else if (act === 'lowRam') {
               playSfx('select');
               curCycleLowRamMode();
-            } else if (slot.id === 'weather') {
-              playSfx('select');
-              setWeatherExpanded((prev) => !prev);
-            } else if (slot.id === 'screensaver') {
+            } else if (act === 'screensaver') {
               playSfx('select');
               setShowSettings(false);
               setIsIdle(true);
             } else {
               playSfx('select');
-              void openTvSystem(slot.id);
+              void openTvSystem(act);
             }
           }
         }
@@ -1677,11 +1701,10 @@ export default function App() {
             setZone('content');
           } else if (nav.id === 'settings') {
             setPendingWpId(null);
-            setChannelsExpanded(false);
+            setSettingsView('main');
+            setYtSearchResults([]);
             setChannelActionCol(0);
-            setAddingChannel(false);
-            setWeatherExpanded(false);
-            setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
+            setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'menu');
             setSettingsIdx(0);
             setShowSettings(true);
           } else {
@@ -1926,11 +1949,10 @@ export default function App() {
     setDockActionTarget(null);
     setShowFavPicker(false);
     setPendingWpId(null);
-    setChannelsExpanded(false);
+    setSettingsView('main');
+    setYtSearchResults([]);
     setChannelActionCol(0);
-    setAddingChannel(false);
-    setWeatherExpanded(false);
-    setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'system');
+    setSettingsSection(WALLPAPERS.length > 0 ? 'wallpapers' : 'menu');
     setSettingsIdx(0);
     setShowSettings(true);
   }, []);
@@ -1945,11 +1967,6 @@ export default function App() {
   const handleCloseFavPicker = useCallback(() => setShowFavPicker(false), []);
   const handleDismissIdle = useCallback(() => setIsIdle(false), []);
   const handleBootSplashDone = useCallback(() => setShowBootSplash(false), []);
-  const handleToggleChannelsExpanded = useCallback(() => {
-    setChannelsExpanded((prev) => !prev);
-    setChannelActionCol(0);
-    setAddingChannel(false);
-  }, []);
   const handleSelectWallpaper = useCallback((id: string) => {
     setWpTargetIdx(2);
     setPendingWpId(id);
@@ -1957,13 +1974,19 @@ export default function App() {
   const handleCancelPendingWp = useCallback(() => setPendingWpId(null), []);
   const handleCloseSettings = useCallback(() => {
     setPendingWpId(null);
-    setAddingChannel(false);
-    setWeatherExpanded(false);
+    setSettingsView('main');
+    setYtSearchResults([]);
     setShowSettings(false);
   }, []);
-  const handleSettingsSystemAction = useCallback(
-    (id: 'theme' | 'sound' | 'lowRam' | 'weather' | 'screensaver' | 'settings') => {
-      if (id === 'theme') {
+  const handleSettingsMenuAction = useCallback(
+    (id: 'channels' | 'weather' | 'theme' | 'sound' | 'lowRam' | 'screensaver' | 'settings') => {
+      if (id === 'channels') {
+        playSfx('select');
+        handleChangeSettingsView('channels');
+      } else if (id === 'weather') {
+        playSfx('select');
+        handleChangeSettingsView('weather');
+      } else if (id === 'theme') {
         playSfx('select');
         toggleTheme();
       } else if (id === 'sound') {
@@ -1971,9 +1994,6 @@ export default function App() {
       } else if (id === 'lowRam') {
         playSfx('select');
         cycleLowRamMode();
-      } else if (id === 'weather') {
-        playSfx('select');
-        setWeatherExpanded((prev) => !prev);
       } else if (id === 'screensaver') {
         setShowSettings(false);
         setIsIdle(true);
@@ -1981,7 +2001,7 @@ export default function App() {
         void openTvSystem(id);
       }
     },
-    [toggleTheme, toggleSound, cycleLowRamMode]
+    [handleChangeSettingsView, toggleTheme, toggleSound, cycleLowRamMode]
   );
 
   const handleTopOpenSystem = useCallback((idx: number, target: 'input' | 'wifi') => {
@@ -2264,30 +2284,30 @@ export default function App() {
           nativeLowRam={nativeLowRam}
           weatherLocation={weatherLocation}
           weatherDetecting={weatherDetecting}
-          weatherExpanded={weatherExpanded}
           channelPresets={allChannels}
           enabledChannelIds={enabledChannelIds}
-          channelsExpanded={channelsExpanded}
+          ytSearchResults={ytSearchResults}
           channelActionCol={channelActionCol}
-          addingChannel={addingChannel}
+          settingsView={settingsView}
           settingsSection={settingsSection}
           settingsIdx={settingsIdx}
           wpRefs={wpRefs}
-          channelHeaderRef={channelHeaderRef}
+          menuRefs={menuRefs}
           channelRefs={channelRefs}
-          systemRefs={systemRefs}
-          onToggleChannelsExpanded={handleToggleChannelsExpanded}
+          weatherRefs={weatherRefs}
+          onChangeView={handleChangeSettingsView}
+          onSearchChannels={handleSearchChannels}
+          onClearChannelSearch={handleClearChannelSearch}
+          onAddResolvedChannel={handleAddResolvedChannel}
           onToggleChannel={toggleChannel}
           onRemoveChannel={handleRemoveChannel}
-          onSetAddingChannel={setAddingChannel}
-          onAddChannel={handleAddChannel}
           onSelectWeatherAuto={handleSelectWeatherAuto}
           onSelectWeatherOff={handleSelectWeatherOff}
           onSelectWeatherCity={handleSelectWeatherCity}
           onSelectWallpaper={handleSelectWallpaper}
           onApplyWallpaper={applyWallpaper}
           onCancelPendingWp={handleCancelPendingWp}
-          onSystemAction={handleSettingsSystemAction}
+          onMenuAction={handleSettingsMenuAction}
           onClose={handleCloseSettings}
         />
       )}
