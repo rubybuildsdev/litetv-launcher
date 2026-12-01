@@ -96,7 +96,6 @@ export const HomeClockBlock = memo(function HomeClockBlock({
     <main className="relative z-10 w-full max-w-6xl mx-auto flex-1 flex flex-col justify-center">
       <div className="max-w-md">
         <div
-          key={timeStr}
           className="tv-clock-tick tabular-clock text-[4.5rem] leading-[0.95] font-semibold tracking-[-0.03em] text-[var(--tv-text)] tv-clock-shadow"
         >
           {(() => {
@@ -200,7 +199,6 @@ export const LockClockScreen = memo(function LockClockScreen({
       {/* Lapisan 10: Jam besar di belakang objek depan (depth occlusion) */}
       <div className="pointer-events-none absolute inset-x-0 top-[21%] z-10 flex justify-center">
         <div
-          key={lockTimeStr}
           className="tv-clock-tick tabular-clock text-[11rem] leading-[0.88] font-extrabold tracking-[-0.02em] text-white drop-shadow-[0_10px_34px_rgba(0,0,0,0.45)]"
         >
           {lockTimeStr}
