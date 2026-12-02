@@ -1,4 +1,4 @@
-import { getFallbackSwatch } from '../appTheme';
+import { getFallbackSwatch, resolveBrandId } from '../appTheme';
 
 function extractAppInitials(name: string): string {
   const words = name
@@ -106,10 +106,10 @@ export function AppTileVisual({
     );
   }
 
-  const k = packageName.toLowerCase();
+  const brand = resolveBrandId(packageName);
   const iconCls = variant === 'mini' ? 'w-5 h-5' : 'w-9 h-9';
 
-  if (k === '__live_tv__') {
+  if (brand === 'live_tv') {
     return (
       <div className="flex items-center gap-2 text-white">
         <svg aria-hidden="true" viewBox="0 0 24 24" className={iconCls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -125,7 +125,7 @@ export function AppTileVisual({
     );
   }
 
-  if (k.includes('youtube')) {
+  if (brand === 'youtube') {
     return (
       <div className="flex items-center gap-1.5">
         <svg aria-hidden="true" viewBox="0 0 28 20" className={variant === 'mini' ? 'w-6 h-4' : 'w-8 h-6'}>
@@ -141,7 +141,7 @@ export function AppTileVisual({
     );
   }
 
-  if (k.includes('bstar') || k.includes('bili')) {
+  if (brand === 'bstation') {
     return (
       <div className="flex items-center gap-2 text-white">
         <svg aria-hidden="true" viewBox="0 0 24 24" className={iconCls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -156,7 +156,7 @@ export function AppTileVisual({
     );
   }
 
-  if (k.includes('vlc')) {
+  if (brand === 'vlc') {
     return (
       <div className="flex items-center gap-2 text-white">
         <svg aria-hidden="true" viewBox="0 0 24 24" className={iconCls} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -171,7 +171,7 @@ export function AppTileVisual({
     );
   }
 
-  if (k.includes('vending')) {
+  if (brand === 'play_store') {
     return (
       <div className="flex items-center gap-2 text-slate-900">
         <svg aria-hidden="true" viewBox="0 0 24 24" className={iconCls} fill="none">

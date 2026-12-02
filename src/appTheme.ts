@@ -18,6 +18,57 @@ function hashPackageName(pkg: string): number {
   return hash >>> 0;
 }
 
+export type BrandId = 'live_tv' | 'youtube' | 'bstation' | 'vlc' | 'play_store' | 'netflix';
+
+interface BrandTheme {
+  bg: string;
+  glow: string;
+}
+
+const BRAND_MATCHERS: readonly { id: BrandId; match: (lowerPkg: string) => boolean }[] = [
+  { id: 'live_tv', match: (k) => k === '__live_tv__' },
+  { id: 'youtube', match: (k) => k.includes('youtube') },
+  { id: 'bstation', match: (k) => k.includes('bstar') || k.includes('bili') },
+  { id: 'vlc', match: (k) => k.includes('vlc') },
+  { id: 'play_store', match: (k) => k.includes('vending') },
+  { id: 'netflix', match: (k) => k.includes('netflix') },
+];
+
+const BRAND_THEMES: Record<BrandId, BrandTheme> = {
+  live_tv: {
+    bg: 'bg-gradient-to-br from-[#2563eb] to-[#1e3a8a]',
+    glow: 'rgba(59, 130, 246, 0.52)',
+  },
+  youtube: {
+    bg: 'bg-white',
+    glow: 'rgba(239, 68, 68, 0.52)',
+  },
+  bstation: {
+    bg: 'bg-gradient-to-br from-[#0284c7] to-[#075985]',
+    glow: 'rgba(14, 165, 233, 0.52)',
+  },
+  vlc: {
+    bg: 'bg-gradient-to-br from-[#ea580c] to-[#9a3412]',
+    glow: 'rgba(249, 115, 22, 0.52)',
+  },
+  play_store: {
+    bg: 'bg-white',
+    glow: 'rgba(16, 185, 129, 0.48)',
+  },
+  netflix: {
+    bg: 'bg-[#141414]',
+    glow: 'rgba(220, 38, 38, 0.5)',
+  },
+};
+
+export function resolveBrandId(pkg: string): BrandId | null {
+  const k = pkg.toLowerCase();
+  for (const entry of BRAND_MATCHERS) {
+    if (entry.match(k)) return entry.id;
+  }
+  return null;
+}
+
 export function getFallbackSwatch(pkg: string) {
   const idx = hashPackageName(pkg.toLowerCase()) % FALLBACK_TILE_PALETTE.length;
   return FALLBACK_TILE_PALETTE[idx];
@@ -25,23 +76,11 @@ export function getFallbackSwatch(pkg: string) {
 
 export function pickTileBg(pkg: string, hasBanner?: boolean): string {
   if (hasBanner) return 'bg-[#0f172a]';
-  const k = pkg.toLowerCase();
-  if (k === '__live_tv__') return 'bg-gradient-to-br from-[#2563eb] to-[#1e3a8a]';
-  if (k.includes('youtube')) return 'bg-white';
-  if (k.includes('vending')) return 'bg-white';
-  if (k.includes('bstar') || k.includes('bili')) return 'bg-gradient-to-br from-[#0284c7] to-[#075985]';
-  if (k.includes('vlc')) return 'bg-gradient-to-br from-[#ea580c] to-[#9a3412]';
-  if (k.includes('netflix')) return 'bg-[#141414]';
-  return getFallbackSwatch(pkg).bg;
+  const brand = resolveBrandId(pkg);
+  return brand ? BRAND_THEMES[brand].bg : getFallbackSwatch(pkg).bg;
 }
 
 export function pickFocusGlow(pkg: string): string {
-  const k = pkg.toLowerCase();
-  if (k === '__live_tv__') return 'rgba(59, 130, 246, 0.52)';
-  if (k.includes('youtube')) return 'rgba(239, 68, 68, 0.52)';
-  if (k.includes('bstar') || k.includes('bili')) return 'rgba(14, 165, 233, 0.52)';
-  if (k.includes('vlc')) return 'rgba(249, 115, 22, 0.52)';
-  if (k.includes('vending')) return 'rgba(16, 185, 129, 0.48)';
-  if (k.includes('netflix')) return 'rgba(220, 38, 38, 0.5)';
-  return getFallbackSwatch(pkg).glow;
+  const brand = resolveBrandId(pkg);
+  return brand ? BRAND_THEMES[brand].glow : getFallbackSwatch(pkg).glow;
 }
