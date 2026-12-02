@@ -113,6 +113,8 @@ export function useWeather(showToast: (msg: string) => void, isLowRamDevice = fa
 
   const persistWeatherLocation = useCallback((loc: WeatherLocationConfig) => {
     setWeatherLocation(loc);
+    setWeatherDetecting(false);
+    setWeather(loc.mode === 'off' ? null : (readCachedWeatherEntry(loc.city)?.info ?? null));
     try {
       localStorage.setItem(WEATHER_LOCATION_STORAGE_KEY, JSON.stringify(loc));
     } catch {
@@ -122,13 +124,16 @@ export function useWeather(showToast: (msg: string) => void, isLowRamDevice = fa
 
   const handleSelectWeatherAuto = useCallback(async () => {
     setWeatherDetecting(true);
-    const detected = await detectLocationByIp();
-    setWeatherDetecting(false);
-    if (detected) {
-      persistWeatherLocation(detected);
-      showToast(`Lokasi cuaca: ${detected.city}`);
-    } else {
-      showToast('Gagal deteksi lokasi otomatis');
+    try {
+      const detected = await detectLocationByIp();
+      if (detected) {
+        persistWeatherLocation(detected);
+        showToast(`Lokasi cuaca: ${detected.city}`);
+      } else {
+        showToast('Gagal deteksi lokasi otomatis');
+      }
+    } finally {
+      setWeatherDetecting(false);
     }
   }, [persistWeatherLocation, showToast]);
 
@@ -163,10 +168,13 @@ export function useWeather(showToast: (msg: string) => void, isLowRamDevice = fa
       let activeLoc = weatherLocation;
       if (activeLoc.mode === 'auto' && !activeLoc.city) {
         setWeatherDetecting(true);
-        const detected = await detectLocationByIp();
-        if (cancelled) return;
-        setWeatherDetecting(false);
-        if (!detected) return;
+        let detected: WeatherLocationConfig | null = null;
+        try {
+          detected = await detectLocationByIp();
+        } finally {
+          setWeatherDetecting(false);
+        }
+        if (cancelled || !detected) return;
         activeLoc = detected;
         persistWeatherLocation(detected);
       }

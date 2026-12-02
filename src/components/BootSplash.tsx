@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import logoSrc from '../assets/logo-litetv.png';
 
 interface BootSplashProps {
@@ -7,47 +7,58 @@ interface BootSplashProps {
 
 export function BootSplash({ onDone }: BootSplashProps) {
   const [exiting, setExiting] = useState(false);
+  const finishedRef = useRef(false);
+  const exitStartedRef = useRef(false);
+  const autoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onDoneRef = useRef(onDone);
 
   useEffect(() => {
-    let finished = false;
-    let exitStarted = false;
-    let exitTimer: ReturnType<typeof setTimeout> | null = null;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      onDone();
-    };
+    onDoneRef.current = onDone;
+  }, [onDone]);
 
-    const startExit = (delay = 320) => {
-      if (exitStarted) return;
-      exitStarted = true;
-      setExiting(true);
-      exitTimer = setTimeout(finish, delay);
-    };
+  const startExit = useCallback((delay = 320) => {
+    if (exitStartedRef.current) return;
+    exitStartedRef.current = true;
+    if (autoTimerRef.current) {
+      clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
+    setExiting(true);
+    exitTimerRef.current = setTimeout(() => {
+      exitTimerRef.current = null;
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      onDoneRef.current();
+    }, delay);
+  }, []);
 
-    const autoTimer = setTimeout(() => startExit(320), 1150);
+  useEffect(() => {
+    autoTimerRef.current = setTimeout(() => startExit(320), 1150);
 
     const onSkip = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      clearTimeout(autoTimer);
       startExit(240);
     };
 
     window.addEventListener('keydown', onSkip, { capture: true });
     return () => {
-      clearTimeout(autoTimer);
-      if (exitTimer) clearTimeout(exitTimer);
+      if (autoTimerRef.current) {
+        clearTimeout(autoTimerRef.current);
+        autoTimerRef.current = null;
+      }
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
       window.removeEventListener('keydown', onSkip, { capture: true });
     };
-  }, [onDone]);
+  }, [startExit]);
 
   return (
     <div
-      onClick={() => {
-        setExiting(true);
-        setTimeout(onDone, 240);
-      }}
+      onClick={() => startExit(240)}
       style={{ backgroundColor: '#F7F5F0' }}
       className={`fixed inset-0 z-[100] flex flex-col items-center justify-center select-none overflow-hidden transition-all duration-300 ease-out ${
         exiting ? 'opacity-0 scale-[1.03] pointer-events-none' : 'opacity-100 scale-100'
