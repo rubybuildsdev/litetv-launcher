@@ -91,7 +91,7 @@ class AppIconCache {
             for (PendingApp item : pending) {
                 item.cached = findCachedIcon(item.pkg, item.versionKey, cacheDir);
                 if (item.cached == null) {
-                    if (!iconExecutor.isShutdown()) {
+                    if (iconExecutor != null && !iconExecutor.isShutdown()) {
                         try {
                             item.future = iconExecutor.submit(() ->
                                     encodeAndCacheIcon(pm, item.info, item.pkg, item.versionKey, cacheDir));
@@ -259,32 +259,38 @@ class AppIconCache {
 
     @SuppressWarnings("deprecation")
     private boolean writeDrawableToWebpFile(Drawable drawable, int targetW, int targetH, File outFile) {
-        if (drawable == null) return false;
+        if (drawable == null || targetW <= 0 || targetH <= 0) return false;
         Bitmap source = null;
-        Bitmap scaled = null;
-        boolean createdSource = false;
+        Bitmap ownedBitmap = null;
         File tmpFile = new File(outFile.getParentFile(), outFile.getName() + ".tmp");
 
         try {
+            Bitmap targetBitmap;
             if (drawable instanceof BitmapDrawable && ((BitmapDrawable) drawable).getBitmap() != null) {
                 source = ((BitmapDrawable) drawable).getBitmap();
+                if (source.isRecycled()) {
+                    return false;
+                }
+                if (source.getWidth() == targetW && source.getHeight() == targetH) {
+                    targetBitmap = source;
+                } else {
+                    ownedBitmap = Bitmap.createScaledBitmap(source, targetW, targetH, true);
+                    targetBitmap = ownedBitmap;
+                }
             } else {
-                int w = Math.max(drawable.getIntrinsicWidth(), targetW);
-                int h = Math.max(drawable.getIntrinsicHeight(), targetH);
-                source = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                createdSource = true;
-                Canvas canvas = new Canvas(source);
-                drawable.setBounds(0, 0, canvas.getWidth(), canvas.getHeight());
+                ownedBitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(ownedBitmap);
+                drawable.setBounds(0, 0, targetW, targetH);
                 drawable.draw(canvas);
+                targetBitmap = ownedBitmap;
             }
 
-            scaled = Bitmap.createScaledBitmap(source, targetW, targetH, true);
             Bitmap.CompressFormat format = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                     ? Bitmap.CompressFormat.WEBP_LOSSY
                     : Bitmap.CompressFormat.WEBP;
 
             try (FileOutputStream fos = new FileOutputStream(tmpFile)) {
-                if (!scaled.compress(format, WEBP_QUALITY, fos)) {
+                if (!targetBitmap.compress(format, WEBP_QUALITY, fos)) {
                     tmpFile.delete();
                     return false;
                 }
@@ -302,11 +308,8 @@ class AppIconCache {
             tmpFile.delete();
             return false;
         } finally {
-            if (scaled != null && scaled != source) {
-                scaled.recycle();
-            }
-            if (createdSource && source != null) {
-                source.recycle();
+            if (ownedBitmap != null && ownedBitmap != source) {
+                ownedBitmap.recycle();
             }
         }
     }

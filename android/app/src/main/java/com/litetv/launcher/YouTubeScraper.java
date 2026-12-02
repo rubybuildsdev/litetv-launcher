@@ -177,7 +177,7 @@ class YouTubeScraper {
                 return null;
             }
             try (InputStream is = conn.getInputStream();
-                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                 ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(maxBytes, 16384))) {
                 byte[] buf = new byte[8192];
                 int total = 0;
                 int n;

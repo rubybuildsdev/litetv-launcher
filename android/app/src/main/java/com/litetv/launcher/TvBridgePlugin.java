@@ -37,15 +37,31 @@ public class TvBridgePlugin extends Plugin {
     // menekan OK di remote — ikut tertahan di belakang antrean yang sama.
     // bgExecutor memindahkan kerja berat itu ke thread sendiri agar thread
     // plugin Capacitor tetap bebas untuk permintaan lain.
+    private static final int ICON_THREADS_DEFAULT = 4;
+    private static final int ICON_THREADS_LOW_RAM = 2;
+    private static final long LOW_RAM_THRESHOLD_BYTES = 2_300_000_000L;
+
     private final ExecutorService bgExecutor = newIdleTimeoutPool(3);
     private final ExecutorService feedExecutor = newIdleTimeoutPool(4);
-    private final ExecutorService iconExecutor = newIdleTimeoutPool(4);
+    private final Object iconExecutorLock = new Object();
+    private ExecutorService iconExecutor;
+    private boolean iconExecutorDestroyed = false;
     private final AppIconCache appIconCache = new AppIconCache();
     private final YouTubeScraper youtubeScraper = new YouTubeScraper();
     private final Object soundLock = new Object();
     private SoundPool soundPool;
     private int navClickSoundId = 0;
     private boolean soundInitAttempted = false;
+
+    private static final class RamStatus {
+        final boolean isLowRam;
+        final long totalRamMb;
+
+        RamStatus(boolean isLowRam, long totalRamMb) {
+            this.isLowRam = isLowRam;
+            this.totalRamMb = totalRamMb;
+        }
+    }
 
     private static ExecutorService newIdleTimeoutPool(int maxThreads) {
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
@@ -57,6 +73,48 @@ public class TvBridgePlugin extends Plugin {
         );
         pool.allowCoreThreadTimeOut(true);
         return pool;
+    }
+
+    private static RamStatus readRamStatus(Context ctx) {
+        boolean isLowRam = false;
+        long totalRamMb = 0;
+        if (ctx != null) {
+            try {
+                ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    isLowRam = am.isLowRamDevice();
+                    ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(memInfo);
+                    if (memInfo.totalMem > 0) {
+                        totalRamMb = memInfo.totalMem / (1024L * 1024L);
+                        // Perangkat Android TV RAM 1-2 GB tidak selalu punya flag ro.config.low_ram
+                        if (memInfo.totalMem <= LOW_RAM_THRESHOLD_BYTES) {
+                            isLowRam = true;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // Abaikan jika gagal membaca kapasitas memori perangkat
+            }
+        }
+        return new RamStatus(isLowRam, totalRamMb);
+    }
+
+    static boolean isLowRamDevice(Context ctx) {
+        return readRamStatus(ctx).isLowRam;
+    }
+
+    private ExecutorService getIconExecutor(Context ctx) {
+        synchronized (iconExecutorLock) {
+            if (iconExecutorDestroyed) {
+                return null;
+            }
+            if (iconExecutor == null) {
+                int threads = isLowRamDevice(ctx) ? ICON_THREADS_LOW_RAM : ICON_THREADS_DEFAULT;
+                iconExecutor = newIdleTimeoutPool(threads);
+            }
+            return iconExecutor;
+        }
     }
 
     private void initSoundPoolLocked() {
@@ -114,8 +172,13 @@ public class TvBridgePlugin extends Plugin {
         runOnBg(call, () -> {
             Context ctx = requireContext(call);
             if (ctx == null) return;
+            ExecutorService executor = getIconExecutor(ctx);
+            if (executor == null) {
+                call.reject("Plugin sedang ditutup");
+                return;
+            }
             try {
-                JSArray apps = appIconCache.loadInstalledApps(ctx, iconExecutor);
+                JSArray apps = appIconCache.loadInstalledApps(ctx, executor);
                 JSObject ret = new JSObject();
                 ret.put("apps", apps);
                 call.resolve(ret);
@@ -220,8 +283,6 @@ public class TvBridgePlugin extends Plugin {
     public void getDockSignals(PluginCall call) {
         boolean liveTvReady = false;
         int liveTvInputCount = 0;
-        boolean isLowRam = false;
-        long totalRamMb = 0;
         Context ctx = getContext();
         if (ctx != null) {
             try {
@@ -238,29 +299,13 @@ public class TvBridgePlugin extends Plugin {
                 liveTvReady = false;
                 liveTvInputCount = 0;
             }
-            try {
-                ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
-                if (am != null) {
-                    isLowRam = am.isLowRamDevice();
-                    ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
-                    am.getMemoryInfo(memInfo);
-                    if (memInfo.totalMem > 0) {
-                        totalRamMb = memInfo.totalMem / (1024L * 1024L);
-                        // Perangkat Android TV RAM 1-2 GB tidak selalu punya flag ro.config.low_ram
-                        if (memInfo.totalMem <= 2_300_000_000L) {
-                            isLowRam = true;
-                        }
-                    }
-                }
-            } catch (Exception ignored) {
-                // Abaikan jika gagal membaca kapasitas memori perangkat
-            }
         }
+        RamStatus ramStatus = readRamStatus(ctx);
         JSObject ret = new JSObject();
         ret.put("liveTvReady", liveTvReady);
         ret.put("liveTvInputCount", liveTvInputCount);
-        ret.put("isLowRam", isLowRam);
-        ret.put("totalRamMb", totalRamMb);
+        ret.put("isLowRam", ramStatus.isLowRam);
+        ret.put("totalRamMb", ramStatus.totalRamMb);
         call.resolve(ret);
     }
 
@@ -384,7 +429,12 @@ public class TvBridgePlugin extends Plugin {
     protected void handleOnDestroy() {
         bgExecutor.shutdownNow();
         feedExecutor.shutdownNow();
-        iconExecutor.shutdownNow();
+        synchronized (iconExecutorLock) {
+            iconExecutorDestroyed = true;
+            if (iconExecutor != null) {
+                iconExecutor.shutdownNow();
+            }
+        }
         synchronized (soundLock) {
             soundInitAttempted = true;
             if (soundPool != null) {
