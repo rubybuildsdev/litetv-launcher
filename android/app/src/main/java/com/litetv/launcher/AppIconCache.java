@@ -10,6 +10,7 @@ import android.graphics.Canvas;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.util.Log;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -22,12 +23,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 
 class AppIconCache {
 
+    private static final String TAG = "AppIconCache";
     private static final String ICON_CACHE_DIR = "tv_app_icons";
     private static final int BANNER_WIDTH = 320;
     private static final int BANNER_HEIGHT = 180;
@@ -67,7 +70,7 @@ class AppIconCache {
     // berbarengan) bisa saling menghapus file cache yang baru saja ditulis scan lain.
     private final Object scanLock = new Object();
 
-    JSArray loadInstalledApps(Context context, ExecutorService feedExecutor) throws Exception {
+    JSArray loadInstalledApps(Context context, ExecutorService iconExecutor) throws Exception {
         synchronized (scanLock) {
             PackageManager pm = context.getPackageManager();
             File cacheDir = ensureIconCacheDir(context);
@@ -84,26 +87,41 @@ class AppIconCache {
             mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
             collectUniqueApps(pm, pm.queryIntentActivities(mainIntent, 0), selfPkg, seen, pending);
 
-            // Parallelize only cache-miss WebP generation across feedExecutor (never bgExecutor, to avoid pool deadlock).
+            // Parallelize only cache-miss WebP generation across iconExecutor (never bgExecutor or feedExecutor).
             for (PendingApp item : pending) {
                 item.cached = findCachedIcon(item.pkg, item.versionKey, cacheDir);
                 if (item.cached == null) {
-                    if (!feedExecutor.isShutdown()) {
+                    if (!iconExecutor.isShutdown()) {
                         try {
-                            item.future = feedExecutor.submit(() ->
+                            item.future = iconExecutor.submit(() ->
                                     encodeAndCacheIcon(pm, item.info, item.pkg, item.versionKey, cacheDir));
                         } catch (RejectedExecutionException ignored) {
-                            item.cached = encodeAndCacheIcon(pm, item.info, item.pkg, item.versionKey, cacheDir);
+                            // Fall back to synchronous encoding below.
                         }
-                    } else {
-                        item.cached = encodeAndCacheIcon(pm, item.info, item.pkg, item.versionKey, cacheDir);
+                    }
+                    if (item.future == null) {
+                        item.cached = encodeAndCacheIconSafely(pm, item.info, item.pkg, item.versionKey, cacheDir);
                     }
                 }
             }
 
             JSArray apps = new JSArray();
             for (PendingApp item : pending) {
-                CachedIconEntry entry = item.cached != null ? item.cached : item.future.get();
+                CachedIconEntry entry = item.cached;
+                if (entry == null && item.future != null) {
+                    try {
+                        entry = item.future.get();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    } catch (ExecutionException | RuntimeException e) {
+                        Log.w(TAG, "Gagal memuat ikon untuk " + item.pkg, e);
+                        entry = new CachedIconEntry(item.versionKey, "", false);
+                    }
+                }
+                if (entry == null) {
+                    entry = new CachedIconEntry(item.versionKey, "", false);
+                }
                 if (entry.filePath != null && !entry.filePath.isEmpty()) {
                     activeFiles.add(new File(entry.filePath).getName());
                 }
@@ -118,6 +136,21 @@ class AppIconCache {
 
             pruneStaleCache(cacheDir, seen, activeFiles);
             return apps;
+        }
+    }
+
+    private CachedIconEntry encodeAndCacheIconSafely(
+            PackageManager pm,
+            ResolveInfo info,
+            String pkg,
+            String versionKey,
+            File cacheDir
+    ) {
+        try {
+            return encodeAndCacheIcon(pm, info, pkg, versionKey, cacheDir);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Gagal memproses ikon untuk " + pkg, e);
+            return new CachedIconEntry(versionKey, "", false);
         }
     }
 

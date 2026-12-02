@@ -39,6 +39,7 @@ public class TvBridgePlugin extends Plugin {
     // plugin Capacitor tetap bebas untuk permintaan lain.
     private final ExecutorService bgExecutor = newIdleTimeoutPool(3);
     private final ExecutorService feedExecutor = newIdleTimeoutPool(4);
+    private final ExecutorService iconExecutor = newIdleTimeoutPool(4);
     private final AppIconCache appIconCache = new AppIconCache();
     private final YouTubeScraper youtubeScraper = new YouTubeScraper();
     private final Object soundLock = new Object();
@@ -109,9 +110,12 @@ public class TvBridgePlugin extends Plugin {
 
     @PluginMethod
     public void getInstalledApps(PluginCall call) {
+        if (requireContext(call) == null) return;
         runOnBg(call, () -> {
+            Context ctx = requireContext(call);
+            if (ctx == null) return;
             try {
-                JSArray apps = appIconCache.loadInstalledApps(getContext(), feedExecutor);
+                JSArray apps = appIconCache.loadInstalledApps(ctx, iconExecutor);
                 JSObject ret = new JSObject();
                 ret.put("apps", apps);
                 call.resolve(ret);
@@ -131,9 +135,11 @@ public class TvBridgePlugin extends Plugin {
             call.reject("packageName kosong");
             return;
         }
-        Intent intent = resolveLaunchIntent(getContext().getPackageManager(), pkg);
+        Context ctx = requireContext(call);
+        if (ctx == null) return;
+        Intent intent = resolveLaunchIntent(ctx.getPackageManager(), pkg);
         if (intent != null) {
-            getContext().startActivity(intent);
+            ctx.startActivity(intent);
             call.resolve();
         } else {
             call.reject("Aplikasi tidak ditemukan: " + pkg);
@@ -142,13 +148,15 @@ public class TvBridgePlugin extends Plugin {
 
     @PluginMethod
     public void openLiveTv(PluginCall call) {
+        Context ctx = requireContext(call);
+        if (ctx == null) return;
         Intent intent = new Intent("android.media.tv.action.VIEW_CHANNEL");
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            getContext().startActivity(intent);
+            ctx.startActivity(intent);
             call.resolve();
         } catch (Exception e) {
-            PackageManager pm = getContext().getPackageManager();
+            PackageManager pm = ctx.getPackageManager();
             String[] candidates = {
                 "com.google.android.tv",
                 "com.mediatek.wwtv.tvcenter",
@@ -158,9 +166,13 @@ public class TvBridgePlugin extends Plugin {
             for (String pkg : candidates) {
                 Intent fallback = resolveLaunchIntent(pm, pkg);
                 if (fallback != null) {
-                    getContext().startActivity(fallback);
-                    call.resolve();
-                    return;
+                    try {
+                        ctx.startActivity(fallback);
+                        call.resolve();
+                        return;
+                    } catch (Exception ignored) {
+                        // Coba kandidat aplikasi Live TV berikutnya
+                    }
                 }
             }
             call.reject("Aplikasi Live TV tidak ditemukan");
@@ -169,6 +181,8 @@ public class TvBridgePlugin extends Plugin {
 
     @PluginMethod
     public void openSettings(PluginCall call) {
+        Context ctx = requireContext(call);
+        if (ctx == null) return;
         String target = call.getString("target", "settings");
         try {
             Intent intent;
@@ -178,7 +192,7 @@ public class TvBridgePlugin extends Plugin {
                 intent = new Intent("com.android.tv.action.VIEW_INPUTS");
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try {
-                    getContext().startActivity(intent);
+                    ctx.startActivity(intent);
                     call.resolve();
                     return;
                 } catch (Exception ignored) {
@@ -188,13 +202,17 @@ public class TvBridgePlugin extends Plugin {
                 intent = new Intent(Settings.ACTION_SETTINGS);
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
+            ctx.startActivity(intent);
             call.resolve();
         } catch (Exception e) {
-            Intent fallback = new Intent(Settings.ACTION_SETTINGS);
-            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(fallback);
-            call.resolve();
+            try {
+                Intent fallback = new Intent(Settings.ACTION_SETTINGS);
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(fallback);
+                call.resolve();
+            } catch (Exception ex) {
+                call.reject("Gagal membuka pengaturan: " + ex.getMessage());
+            }
         }
     }
 
@@ -204,36 +222,39 @@ public class TvBridgePlugin extends Plugin {
         int liveTvInputCount = 0;
         boolean isLowRam = false;
         long totalRamMb = 0;
-        try {
-            TvInputManager tvInputManager =
-                    (TvInputManager) getContext().getSystemService(Context.TV_INPUT_SERVICE);
-            if (tvInputManager != null) {
-                List<TvInputInfo> inputs = tvInputManager.getTvInputList();
-                if (inputs != null) {
-                    liveTvInputCount = inputs.size();
-                    liveTvReady = liveTvInputCount > 0;
-                }
-            }
-        } catch (Exception ignored) {
-            liveTvReady = false;
-            liveTvInputCount = 0;
-        }
-        try {
-            ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
-            if (am != null) {
-                isLowRam = am.isLowRamDevice();
-                ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
-                am.getMemoryInfo(memInfo);
-                if (memInfo.totalMem > 0) {
-                    totalRamMb = memInfo.totalMem / (1024L * 1024L);
-                    // Perangkat Android TV RAM 1-2 GB tidak selalu punya flag ro.config.low_ram
-                    if (memInfo.totalMem <= 2_300_000_000L) {
-                        isLowRam = true;
+        Context ctx = getContext();
+        if (ctx != null) {
+            try {
+                TvInputManager tvInputManager =
+                        (TvInputManager) ctx.getSystemService(Context.TV_INPUT_SERVICE);
+                if (tvInputManager != null) {
+                    List<TvInputInfo> inputs = tvInputManager.getTvInputList();
+                    if (inputs != null) {
+                        liveTvInputCount = inputs.size();
+                        liveTvReady = liveTvInputCount > 0;
                     }
                 }
+            } catch (Exception ignored) {
+                liveTvReady = false;
+                liveTvInputCount = 0;
             }
-        } catch (Exception ignored) {
-            // Abaikan jika gagal membaca kapasitas memori perangkat
+            try {
+                ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    isLowRam = am.isLowRamDevice();
+                    ActivityManager.MemoryInfo memInfo = new ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(memInfo);
+                    if (memInfo.totalMem > 0) {
+                        totalRamMb = memInfo.totalMem / (1024L * 1024L);
+                        // Perangkat Android TV RAM 1-2 GB tidak selalu punya flag ro.config.low_ram
+                        if (memInfo.totalMem <= 2_300_000_000L) {
+                            isLowRam = true;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // Abaikan jika gagal membaca kapasitas memori perangkat
+            }
         }
         JSObject ret = new JSObject();
         ret.put("liveTvReady", liveTvReady);
@@ -250,12 +271,14 @@ public class TvBridgePlugin extends Plugin {
             call.reject("URL kosong");
             return;
         }
+        Context ctx = requireContext(call);
+        if (ctx == null) return;
         try {
             Uri uri = Uri.parse(url);
             Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             if (url.contains("youtube.com") || url.contains("youtu.be")) {
-                PackageManager pm = getContext().getPackageManager();
+                PackageManager pm = ctx.getPackageManager();
                 String[] ytPkgs = {
                     "com.google.android.youtube.tv",
                     "com.google.android.youtube"
@@ -268,13 +291,13 @@ public class TvBridgePlugin extends Plugin {
                     }
                 }
             }
-            getContext().startActivity(intent);
+            ctx.startActivity(intent);
             call.resolve();
         } catch (Exception e) {
             try {
                 Intent fallback = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
                 fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                getContext().startActivity(fallback);
+                ctx.startActivity(fallback);
                 call.resolve();
             } catch (Exception ex) {
                 call.reject("Gagal membuka URL: " + ex.getMessage());
@@ -326,6 +349,14 @@ public class TvBridgePlugin extends Plugin {
         });
     }
 
+    private Context requireContext(PluginCall call) {
+        Context ctx = getContext();
+        if (ctx == null) {
+            call.reject("Context tidak tersedia");
+        }
+        return ctx;
+    }
+
     private void runOnBg(PluginCall call, Runnable task) {
         if (bgExecutor.isShutdown()) {
             call.reject("Plugin sedang ditutup");
@@ -353,6 +384,7 @@ public class TvBridgePlugin extends Plugin {
     protected void handleOnDestroy() {
         bgExecutor.shutdownNow();
         feedExecutor.shutdownNow();
+        iconExecutor.shutdownNow();
         synchronized (soundLock) {
             soundInitAttempted = true;
             if (soundPool != null) {
