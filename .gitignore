@@ -21,6 +21,9 @@ dist-ssr
 .impeccable/mocks/
 .impeccable/config.local.json
 
+# Graphify local knowledge graph (auto-updated by git hooks)
+graphify-out/
+
 # Editor & OS files
 .vscode/*
 !.vscode/extensions.json

@@ -1,0 +1,21 @@
+# Ignore binary, media, and generated build assets from Graphify scans
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.svg
+*.wav
+*.mp3
+*.mp4
+*.woff
+*.woff2
+*.jar
+*.aar
+*.bin
+android/app/build/
+android/.gradle/
+android/capacitor-cordova-android-plugins/build/
+dist/
+node_modules/
+.impeccable/
