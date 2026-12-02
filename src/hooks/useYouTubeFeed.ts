@@ -3,26 +3,15 @@ import type { YouTubeSearchResult } from '../components/SettingsDrawer';
 import { fetchYouTubeFeed, openExternalUrl, searchYouTubeChannels } from '../nativeBridge';
 import type { YouTubeChannelPreset, YouTubeFeedItem } from '../types';
 import { YOUTUBE_CHANNEL_PRESETS, DEFAULT_ENABLED_YT_CHANNELS } from '../youtubeChannels';
-import { clearYouTubeFeedCache, getCachedYouTubeFeed } from '../youtubeService';
+import {
+  buildYouTubeSignature,
+  clearYouTubeFeedCache,
+  getCachedYouTubeFeed,
+} from '../youtubeService';
 
 const YT_CHANNELS_STORAGE_KEY = 'tv_yt_channels_v1';
 const YT_CUSTOM_CHANNELS_STORAGE_KEY = 'tv_yt_custom_channels_v1';
 const EMPTY_YT_ITEMS: YouTubeFeedItem[] = [];
-
-function sameYtFeedSignature(a: YouTubeFeedItem[], b: YouTubeFeedItem[]): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i += 1) {
-    if (
-      a[i].id !== b[i].id ||
-      a[i].published !== b[i].published ||
-      a[i].title !== b[i].title
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 function saveYtStorage(key: string, value: unknown): void {
   try {
@@ -187,16 +176,23 @@ export function useYouTubeFeed(
   );
 
   useEffect(() => {
+    let cancelled = false;
     if (enabledChannelIds.length === 0) {
       clearYouTubeFeedCache();
-      return;
+      queueMicrotask(() => {
+        if (!cancelled) setYtItems(EMPTY_YT_ITEMS);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
-    let cancelled = false;
     const maxPerChannel = isLowRamDevice ? 2 : 4;
     const refreshMs = isLowRamDevice ? 60 * 60 * 1000 : 30 * 60 * 1000;
     const applyYtItems = (next: YouTubeFeedItem[]) => {
       if (cancelled) return;
-      setYtItems((prev) => (sameYtFeedSignature(prev, next) ? prev : next));
+      setYtItems((prev) =>
+        buildYouTubeSignature(prev) === buildYouTubeSignature(next) ? prev : next
+      );
     };
     const syncFeed = () => {
       void fetchYouTubeFeed(enabledChannelIds, applyYtItems, { maxPerChannel }).then(applyYtItems);

@@ -8,6 +8,14 @@ const LOW_RAM_MODE_STORAGE_KEY = 'tv_low_ram_mode_v1';
 const NATIVE_LOW_RAM_CACHE_KEY = 'tv_native_low_ram_v1';
 const LAUNCH_FEEDBACK_MS = 120;
 
+function writePref(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Abaikan jika localStorage penuh atau tidak tersedia
+  }
+}
+
 function detectLowRamFallback(): boolean {
   try {
     if (localStorage.getItem(NATIVE_LOW_RAM_CACHE_KEY) === '1') {
@@ -86,11 +94,7 @@ export function useSystemPrefs() {
       void getDockSignals().then((sig) => {
         setLiveTvOnAir(sig.liveTvReady);
         setNativeLowRam(sig.isLowRam);
-        try {
-          localStorage.setItem(NATIVE_LOW_RAM_CACHE_KEY, sig.isLowRam ? '1' : '0');
-        } catch {
-          // Abaikan jika localStorage penuh
-        }
+        writePref(NATIVE_LOW_RAM_CACHE_KEY, sig.isLowRam ? '1' : '0');
         if (sig.isLowRam && lowRamMode === 'auto') {
           setShowBootSplash(false);
         }
@@ -131,7 +135,7 @@ export function useSystemPrefs() {
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
-      localStorage.setItem('tv_theme_mode', next);
+      writePref('tv_theme_mode', next);
       return next;
     });
   }, []);
@@ -139,7 +143,7 @@ export function useSystemPrefs() {
   const toggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
-      localStorage.setItem('tv_sound_fx_enabled', String(next));
+      writePref('tv_sound_fx_enabled', String(next));
       setSoundFxEnabled(next);
       if (next) playSfx('chime');
       return next;
@@ -149,11 +153,7 @@ export function useSystemPrefs() {
   const cycleLowRamMode = useCallback(() => {
     setLowRamMode((prev) => {
       const next: LowRamMode = prev === 'auto' ? 'on' : prev === 'on' ? 'off' : 'auto';
-      try {
-        localStorage.setItem(LOW_RAM_MODE_STORAGE_KEY, next);
-      } catch {
-        // Abaikan jika localStorage penuh
-      }
+      writePref(LOW_RAM_MODE_STORAGE_KEY, next);
       return next;
     });
   }, []);
@@ -161,11 +161,11 @@ export function useSystemPrefs() {
   const saveWallpaper = useCallback((id: string, target: WallpaperTarget) => {
     if (target === 'home' || target === 'both') {
       setHomeWpId(id);
-      localStorage.setItem('tv_home_wp_vec', id);
+      writePref('tv_home_wp_vec', id);
     }
     if (target === 'lock' || target === 'both') {
       setLockWpId(id);
-      localStorage.setItem('tv_lock_wp_vec', id);
+      writePref('tv_lock_wp_vec', id);
     }
   }, []);
 

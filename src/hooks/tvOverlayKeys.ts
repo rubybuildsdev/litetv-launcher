@@ -1,4 +1,3 @@
-import { openTvSystem } from '../nativeBridge';
 import { playSfx } from '../soundFx';
 import { SETTINGS_MENU_ITEMS, WEATHER_CITY_PRESETS, type DockActionId } from '../types';
 import { WALLPAPERS } from '../wallpapers';
@@ -53,17 +52,6 @@ export interface OverlayKeyContext {
   };
 }
 
-function exitToSettingsMain(ctx: OverlayKeyContext, backIdx: number, clearSearch = false): void {
-  const { overlays, yt } = ctx;
-  overlays.setSettingsView('main');
-  if (clearSearch) {
-    yt.setYtSearchResults([]);
-    overlays.setChannelActionCol(0);
-  }
-  overlays.setSettingsSection('menu');
-  overlays.setSettingsIdx(backIdx);
-}
-
 function handleSettingsChannelsKey(
   e: KeyboardEvent,
   key: string,
@@ -102,7 +90,7 @@ function handleSettingsChannelsKey(
   e.preventDefault();
   playSfx('select');
   if (overlays.settingsIdx === 0) {
-    exitToSettingsMain(ctx, 0, true);
+    overlays.exitToSettingsMain(0);
   } else if (overlays.settingsIdx === 1) {
     overlays.channelRefs.current[1]?.click();
   } else if (overlays.settingsIdx < savedStart) {
@@ -157,7 +145,7 @@ function handleSettingsWeatherKey(
   } else if (isOk) {
     e.preventDefault();
     playSfx('select');
-    if (idx === 0) exitToSettingsMain(ctx, 1);
+    if (idx === 0) overlays.exitToSettingsMain(1);
     else if (idx === 1) void weather.handleSelectWeatherAuto();
     else if (idx === 2) weather.handleSelectWeatherOff();
     else {
@@ -173,7 +161,7 @@ function handleSettingsMainKey(
   isOk: boolean,
   ctx: OverlayKeyContext
 ): void {
-  const { overlays, prefs } = ctx;
+  const { overlays } = ctx;
   const idx = overlays.settingsIdx;
   const isWallpapers = overlays.settingsSection === 'wallpapers';
 
@@ -202,6 +190,7 @@ function handleSettingsMainKey(
   } else if (key === 'ArrowRight') {
     e.preventDefault();
     if (isWallpapers) {
+      playSfx('move');
       overlays.setSettingsIdx((prev) => Math.min(prev + 1, WALLPAPERS.length - 1));
     } else if (idx === 0 || idx === 2 || idx === 4) {
       playSfx('move');
@@ -220,38 +209,12 @@ function handleSettingsMainKey(
     e.preventDefault();
     if (isWallpapers && WALLPAPERS[idx]) {
       playSfx('select');
-      overlays.setWpTargetIdx(2);
-      overlays.setPendingWpId(WALLPAPERS[idx].id);
+      overlays.handleSelectWallpaper(WALLPAPERS[idx].id);
       return;
     }
     if (isWallpapers) return;
     const act = SETTINGS_MENU_ITEMS[idx]?.id;
-    if (!act) return;
-    if (act === 'channels') {
-      playSfx('select');
-      overlays.setSettingsView('channels');
-      overlays.setSettingsIdx(1);
-      overlays.setChannelActionCol(0);
-    } else if (act === 'weather') {
-      playSfx('select');
-      overlays.setSettingsView('weather');
-      overlays.setSettingsIdx(1);
-    } else if (act === 'theme') {
-      playSfx('select');
-      prefs.toggleTheme();
-    } else if (act === 'sound') {
-      prefs.toggleSound();
-    } else if (act === 'lowRam') {
-      playSfx('select');
-      prefs.cycleLowRamMode();
-    } else if (act === 'screensaver') {
-      playSfx('select');
-      overlays.setShowSettings(false);
-      overlays.setIsIdle(true);
-    } else {
-      playSfx('select');
-      void openTvSystem(act);
-    }
+    if (act) overlays.handleSettingsMenuAction(act);
   }
 }
 
@@ -343,7 +306,7 @@ export function handleOverlayKeyDown(
     e.preventDefault();
     playSfx('back');
     if (overlays.settingsView !== 'main') {
-      exitToSettingsMain(ctx, overlays.settingsView === 'weather' ? 1 : 0, true);
+      overlays.exitToSettingsMain();
     } else {
       overlays.setShowSettings(false);
     }

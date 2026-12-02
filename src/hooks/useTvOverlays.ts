@@ -154,19 +154,29 @@ export function useTvOverlays({
     [removeChannel]
   );
 
+  const exitToSettingsMain = useCallback(
+    (backIdx?: number) => {
+      const targetIdx = backIdx ?? (settingsView === 'weather' ? 1 : 0);
+      setSettingsView('main');
+      setYtSearchResults([]);
+      setChannelActionCol(0);
+      setSettingsSection('menu');
+      setSettingsIdx(targetIdx);
+    },
+    [settingsView, setYtSearchResults]
+  );
+
   const handleChangeSettingsView = useCallback(
     (view: SettingsView) => {
+      if (view === 'main') {
+        exitToSettingsMain();
+        return;
+      }
       setSettingsView(view);
       setChannelActionCol(0);
-      if (view === 'channels' || view === 'weather') {
-        setSettingsIdx(1);
-      } else {
-        setYtSearchResults([]);
-        setSettingsSection('menu');
-        setSettingsIdx((prev) => (prev === 0 || prev === 1 ? prev : 0));
-      }
+      setSettingsIdx(1);
     },
-    [setYtSearchResults]
+    [exitToSettingsMain]
   );
 
   const handleToggleFavorite = useCallback(
@@ -192,19 +202,16 @@ export function useTvOverlays({
 
   const handleSettingsMenuAction = useCallback(
     (id: 'channels' | 'weather' | 'theme' | 'sound' | 'lowRam' | 'screensaver' | 'settings') => {
-      if (id === 'channels') {
+      if (id !== 'sound') {
         playSfx('select');
-        handleChangeSettingsView('channels');
-      } else if (id === 'weather') {
-        playSfx('select');
-        handleChangeSettingsView('weather');
+      }
+      if (id === 'channels' || id === 'weather') {
+        handleChangeSettingsView(id);
       } else if (id === 'theme') {
-        playSfx('select');
         toggleTheme();
       } else if (id === 'sound') {
         toggleSound();
       } else if (id === 'lowRam') {
-        playSfx('select');
         cycleLowRamMode();
       } else if (id === 'screensaver') {
         setShowSettings(false);
@@ -230,12 +237,7 @@ export function useTvOverlays({
       return true;
     }
     if (showSettings && settingsView !== 'main') {
-      const prevMenuIdx = settingsView === 'weather' ? 1 : 0;
-      setSettingsView('main');
-      setYtSearchResults([]);
-      setChannelActionCol(0);
-      setSettingsSection('menu');
-      setSettingsIdx(prevMenuIdx);
+      exitToSettingsMain();
       return true;
     }
     if (showSettings) {
@@ -243,7 +245,7 @@ export function useTvOverlays({
       return true;
     }
     return false;
-  }, [isIdle, showFavPicker, pendingWpId, showSettings, settingsView, setYtSearchResults]);
+  }, [isIdle, showFavPicker, pendingWpId, showSettings, settingsView, exitToSettingsMain]);
 
   return {
     isIdle,
@@ -277,6 +279,7 @@ export function useTvOverlays({
     handleSearchChannels,
     handleClearChannelSearch,
     handleRemoveChannel,
+    exitToSettingsMain,
     handleChangeSettingsView,
     handleToggleFavorite,
     handleCloseFavPicker,
