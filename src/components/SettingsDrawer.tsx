@@ -9,7 +9,11 @@ import {
   type WeatherLocationConfig,
   type YouTubeChannelPreset,
 } from '../types';
-import type { VectorWallpaper } from '../wallpapers';
+import {
+  getCachedWallpaperSrc,
+  loadWallpaperSrc,
+  type WallpaperMeta,
+} from '../wallpapers';
 import { SettingsChannelsView } from './SettingsChannelsView';
 import { SettingsWeatherView } from './SettingsWeatherView';
 
@@ -25,7 +29,7 @@ export interface YouTubeSearchResult {
 }
 
 export interface SettingsDrawerProps {
-  wallpapers: VectorWallpaper[];
+  wallpapers: WallpaperMeta[];
   homeWpId: string;
   lockWpId: string;
   pendingWpId: string | null;
@@ -34,6 +38,7 @@ export interface SettingsDrawerProps {
   soundEnabled: boolean;
   lowRamMode: LowRamMode;
   nativeLowRam: boolean;
+  isLowRamDevice?: boolean;
   weatherLocation: WeatherLocationConfig;
   weatherDetecting: boolean;
   channelPresets: readonly YouTubeChannelPreset[];
@@ -77,6 +82,7 @@ export const SettingsDrawer = memo(function SettingsDrawer({
   soundEnabled,
   lowRamMode,
   nativeLowRam,
+  isLowRamDevice = false,
   weatherLocation,
   weatherDetecting,
   channelPresets,
@@ -106,26 +112,65 @@ export const SettingsDrawer = memo(function SettingsDrawer({
   onClose,
 }: SettingsDrawerProps) {
   const pendingWp = pendingWpId ? wallpapers.find((w) => w.id === pendingWpId) : null;
+  const focusedWpIdx = settingsSection === 'wallpapers' ? settingsIdx : 0;
   const [thumbLimit, setThumbLimit] = useState<number>(() =>
-    wallpaperThumbsWarmed ? wallpapers.length : 0
+    !isLowRamDevice && wallpaperThumbsWarmed ? wallpapers.length : 0
   );
+  const [wpSrcMap, setWpSrcMap] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    for (const wp of wallpapers) {
+      const cached = getCachedWallpaperSrc(wp.id);
+      if (cached) initial[wp.id] = cached;
+    }
+    return initial;
+  });
 
   useEffect(() => {
-    if (wallpaperThumbsWarmed) {
-      setThumbLimit(wallpapers.length);
-      return;
+    if (isLowRamDevice) {
+      wallpaperThumbsWarmed = false;
+    } else if (wallpaperThumbsWarmed) {
+      const t = setTimeout(() => setThumbLimit(wallpapers.length), 0);
+      return () => clearTimeout(t);
     }
     // Biarkan animasi drawer masuk mulus 60fps dulu, baru decode thumbnail bertahap
-    const t1 = setTimeout(() => setThumbLimit(4), 120);
+    const t1 = setTimeout(() => setThumbLimit((prev) => Math.max(prev, 4)), 120);
     const t2 = setTimeout(() => {
-      wallpaperThumbsWarmed = true;
+      if (!isLowRamDevice) {
+        wallpaperThumbsWarmed = true;
+      }
       setThumbLimit(wallpapers.length);
     }, 280);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [wallpapers.length]);
+  }, [wallpapers.length, isLowRamDevice]);
+
+  useEffect(() => {
+    if (settingsView !== 'main') return;
+    const idsToLoad = wallpapers
+      .filter(
+        (wp, idx) =>
+          idx < thumbLimit &&
+          (!isLowRamDevice || Math.abs(idx - focusedWpIdx) <= 4) &&
+          !wpSrcMap[wp.id]
+      )
+      .map((wp) => wp.id);
+    if (idsToLoad.length === 0) return;
+
+    let cancelled = false;
+    for (const id of idsToLoad) {
+      void loadWallpaperSrc(id)
+        .then((src) => {
+          if (cancelled || !src) return;
+          setWpSrcMap((prev) => (prev[id] === src ? prev : { ...prev, [id]: src }));
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsView, wallpapers, thumbLimit, isLowRamDevice, focusedWpIdx, wpSrcMap]);
 
   const lowRamBadge =
     lowRamMode === 'on'
@@ -210,9 +255,11 @@ export const SettingsDrawer = memo(function SettingsDrawer({
                       }`}
                     >
                       <div className="relative w-full aspect-video rounded-lg overflow-hidden">
-                        {idx < thumbLimit ? (
+                        {idx < thumbLimit &&
+                        (!isLowRamDevice || Math.abs(idx - focusedWpIdx) <= 4) &&
+                        wpSrcMap[wp.id] ? (
                           <img
-                            src={wp.src}
+                            src={wpSrcMap[wp.id]}
                             alt={wp.name}
                             width={112}
                             height={63}
@@ -221,7 +268,11 @@ export const SettingsDrawer = memo(function SettingsDrawer({
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full bg-white/10" aria-hidden="true" />
+                          <div
+                            style={{ backgroundColor: 'var(--tv-badge-bg)' }}
+                            className="w-full h-full"
+                            aria-hidden="true"
+                          />
                         )}
                         {activeLabel && (
                           <span

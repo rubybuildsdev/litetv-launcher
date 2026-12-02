@@ -6,6 +6,7 @@ interface FavoritePickerModalProps {
   allApps: InstalledApp[];
   favoritePkgs: string[];
   pickerIdx: number;
+  isLowRamDevice?: boolean;
   pickerItemRefs: RefObject<(HTMLButtonElement | null)[]>;
   onToggleFavorite: (packageName: string) => void;
   onClose: () => void;
@@ -15,6 +16,7 @@ export function FavoritePickerModal({
   allApps,
   favoritePkgs,
   pickerIdx,
+  isLowRamDevice = false,
   pickerItemRefs,
   onToggleFavorite,
   onClose,
@@ -77,6 +79,7 @@ export function FavoritePickerModal({
                     isBanner={false}
                     name={app.name}
                     variant="mini"
+                    lazy={isLowRamDevice}
                   />
                   <span className="text-xs font-semibold text-[var(--tv-text)] truncate">
                     {app.name}

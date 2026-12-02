@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDockSignals } from '../nativeBridge';
 import { playSfx, setSoundFxEnabled, suspendSoundEngine } from '../soundFx';
 import type { LowRamMode, WallpaperTarget } from '../types';
-import { WALLPAPERS } from '../wallpapers';
+import {
+  getCachedWallpaperSrc,
+  loadWallpaperSrc,
+  WALLPAPERS,
+  type VectorWallpaper,
+} from '../wallpapers';
 
 const LOW_RAM_MODE_STORAGE_KEY = 'tv_low_ram_mode_v1';
 const NATIVE_LOW_RAM_CACHE_KEY = 'tv_native_low_ram_v1';
@@ -171,13 +176,43 @@ export function useSystemPrefs() {
 
   const handleBootSplashDone = useCallback(() => setShowBootSplash(false), []);
 
-  const activeHomeWp = useMemo(
+  const activeHomeMeta = useMemo(
     () => WALLPAPERS.find((w) => w.id === homeWpId) ?? WALLPAPERS[0],
     [homeWpId]
   );
-  const activeLockWp = useMemo(
+  const activeLockWpMeta = useMemo(
     () => WALLPAPERS.find((w) => w.id === lockWpId) ?? WALLPAPERS[0],
     [lockWpId]
+  );
+  const targetHomeWpId = activeHomeMeta?.id ?? '';
+  const [loadedHomeWp, setLoadedHomeWp] = useState<{ id: string; src: string }>(() => ({
+    id: targetHomeWpId,
+    src: targetHomeWpId ? (getCachedWallpaperSrc(targetHomeWpId) ?? '') : '',
+  }));
+
+  useEffect(() => {
+    if (!targetHomeWpId) return;
+    let cancelled = false;
+    void loadWallpaperSrc(targetHomeWpId)
+      .then((src) => {
+        if (!cancelled) {
+          setLoadedHomeWp({ id: targetHomeWpId, src });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [targetHomeWpId]);
+
+  const activeHomeSrc =
+    loadedHomeWp.id === targetHomeWpId
+      ? loadedHomeWp.src
+      : (getCachedWallpaperSrc(targetHomeWpId) ?? loadedHomeWp.src);
+
+  const activeHomeWp: VectorWallpaper | undefined = useMemo(
+    () => (activeHomeMeta ? { ...activeHomeMeta, src: activeHomeSrc } : undefined),
+    [activeHomeMeta, activeHomeSrc]
   );
 
   const prefsActions = useMemo(
@@ -197,7 +232,7 @@ export function useSystemPrefs() {
     theme,
     soundEnabled,
     activeHomeWp,
-    activeLockWp,
+    activeLockWpMeta,
     prefsActions,
     showToast,
     runLaunchFeedback,

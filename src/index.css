@@ -600,10 +600,6 @@
   will-change: auto;
 }
 
-.tv-low-ram .tv-card {
-  content-visibility: auto;
-}
-
 .tv-low-ram .tv-card,
 .tv-low-ram .tv-card-focused,
 .tv-low-ram .tv-pill,
@@ -650,21 +646,21 @@
 .tv-low-ram .tv-pill,
 .tv-low-ram .tv-tray,
 .tv-low-ram .tv-drawer-panel {
-  background: rgba(15, 23, 42, 0.85);
+  background: #0f172a;
 }
 
 .tv-low-ram .tv-pill-active {
-  background: rgba(30, 41, 59, 0.92);
+  background: #1e293b;
 }
 
 .tv-low-ram.tv-light .tv-pill,
 .tv-low-ram.tv-light .tv-tray,
 .tv-low-ram.tv-light .tv-drawer-panel {
-  background: rgba(241, 245, 251, 0.92);
+  background: #f1f5fb;
 }
 
 .tv-low-ram.tv-light .tv-pill-active {
-  background: rgba(255, 255, 255, 0.96);
+  background: #ffffff;
 }
 
 @media (prefers-reduced-motion: reduce) {
